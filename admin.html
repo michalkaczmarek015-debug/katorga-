@@ -1,0 +1,39 @@
+<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Katorga – admin</title>
+<style>:root{color-scheme:dark}body{font-family:system-ui,sans-serif;background:radial-gradient(circle at 50% 0,#2a1f5c,#0f0b1f 60%) fixed #0f0b1f;color:#fff;max-width:420px;margin:0 auto;padding:20px;font-size:18px;line-height:1.6}input,button{width:100%;box-sizing:border-box;padding:14px;margin:6px 0;border-radius:16px;border:1px solid #453a80;font-size:17px}input{background:#1f1942;color:#fff}input[type=checkbox]{width:auto}button{background:linear-gradient(90deg,#8b6bff,#ff5d6c);border:0;color:#fff;font-weight:800}#on{background:linear-gradient(90deg,#ff5d6c,#b3243a)}#off{background:linear-gradient(90deg,#ffc857,#ff8a4c);color:#241400}#bye{background:#1f1942}#st{padding:14px;border-radius:16px;background:#1f1942;border:2px solid #ffc857;font-weight:700;margin-bottom:8px}h2{display:flex;align-items:center;gap:12px;background:none}.lg{width:52px;height:52px;border-radius:14px;background:linear-gradient(135deg,#ff5d6c,#8b6bff 60%,#ffc857);display:grid;place-items:center;font-size:32px}.sm{display:block;margin:0 auto;width:130px}</style></head><body>
+<h2><span class="lg">龙</span>Katorga – admin</h2><svg class="sm" viewBox="0 0 120 112" aria-hidden="true"><path d="M18 70Q2 40 26 38Q30 56 40 62ZM102 70Q118 40 94 38Q90 56 80 62Z" fill="#ffc2c8" stroke="#ff4d5e" stroke-width="3"/><path d="M34 40L28 16L46 32ZM86 40L92 16L74 32Z" fill="#ffc857"/><ellipse cx="60" cy="68" rx="34" ry="36" fill="#ff4d5e"/><ellipse cx="60" cy="84" rx="22" ry="17" fill="#ffc2c8"/><circle cx="47" cy="58" r="6" fill="#1a1030"/><circle cx="73" cy="58" r="6" fill="#1a1030"/><circle cx="49" cy="56" r="2" fill="#fff"/><circle cx="75" cy="56" r="2" fill="#fff"/><path d="M48 86q12 9 24 0" fill="none" stroke="#1a1030" stroke-width="3" stroke-linecap="round"/></svg>
+<div id="st">Wklej klucz i kliknij „Połącz”.</div>
+<input id="key" type="password" placeholder="Klucz z GitHuba" autocomplete="off">
+<label><input type="checkbox" id="rem"> Zapamiętaj na tym urządzeniu (tylko własne!)</label>
+<button id="con">1. Połącz</button>
+<input id="msg" placeholder="Komunikat, np. Wracam o 18:00">
+<button id="on">⛔ Włącz przerwę</button>
+<button id="off">✅ Wyłącz przerwę</button>
+<input id="ver" placeholder="Numer wersji, np. 3.2" inputmode="decimal">
+<button id="sv">⬆️ Ogłoś nową wersję</button>
+<small>Numer zmieniaj dopiero po wgraniu nowego index.html.</small>
+<button id="bye">Usuń klucz z tego urządzenia</button>
+<script>
+const URL_='https://api.github.com/repos/michalkaczmarek015-debug/katorga-/contents/version.json',K='katorga_admin_key';
+const $=i=>document.getElementById(i),say=t=>$('st').textContent=t;
+try{const k=localStorage.getItem(K);if(k){$('key').value=k;$('rem').checked=true;}}catch(e){}
+const head=()=>({Authorization:'Bearer '+$('key').value.trim(),Accept:'application/vnd.github+json'});
+const enc=t=>btoa(String.fromCharCode(...new TextEncoder().encode(t)));
+const dec=b=>new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\s/g,'')),c=>c.charCodeAt(0)));
+async function read(){const r=await fetch(URL_+'?t='+Date.now(),{headers:head(),cache:'no-store'});
+if(r.status===401)throw'Zły albo wygasły klucz.';if(r.status===404)throw'Nie widzę version.json. Wgraj go i sprawdź dostęp klucza.';if(!r.ok)throw'Błąd GitHuba: '+r.status;
+const f=await r.json();return{sha:f.sha,v:JSON.parse(dec(f.content))};}
+function show(v){say((v.przerwa?'⛔ PRZERWA WŁĄCZONA':'✅ Aplikacja działa')+' · wersja '+v.version);$('msg').value=v.komunikat||'';$('ver').value=v.version;}
+async function run(change){if(!$('key').value.trim()){say('Najpierw wklej klucz.');return;}
+const all=document.querySelectorAll('button');all.forEach(b=>b.disabled=true);say('Czekaj…');
+try{const f=await read();if(change){change(f.v);const r=await fetch(URL_,{method:'PUT',headers:head(),body:JSON.stringify({message:'admin: version.json',sha:f.sha,content:enc(JSON.stringify(f.v)+'\n')})});
+if(r.status===403||r.status===404)throw'Klucz nie ma prawa zapisu (Contents: Read and write).';if(!r.ok)throw'Nie zapisano. Błąd: '+r.status;}
+try{$('rem').checked?localStorage.setItem(K,$('key').value.trim()):localStorage.removeItem(K);}catch(e){}
+show(f.v);if(change)$('st').textContent+=' · zapisano (poczekaj kilka minut)';}
+catch(e){say('❌ '+(typeof e==='string'?e:'Brak połączenia albo zły plik version.json.'));}
+all.forEach(b=>b.disabled=false);}
+$('con').onclick=()=>run();
+$('on').onclick=()=>run(v=>{v.przerwa=true;v.komunikat=$('msg').value.trim();});
+$('off').onclick=()=>run(v=>{v.przerwa=false;v.komunikat='';});
+$('sv').onclick=()=>{const n=$('ver').value.trim().replace(',','.');if(!/^\d+(\.\d+)+$/.test(n)){say('Wpisz numer, np. 3.2');return;}run(v=>{v.version=n;});};
+$('bye').onclick=()=>{try{localStorage.removeItem(K);}catch(e){}$('key').value='';$('rem').checked=false;say('Klucz usunięty.');};
+</script></body></html>
