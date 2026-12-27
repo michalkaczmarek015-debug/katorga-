@@ -678,7 +678,7 @@ $('#main').innerHTML=back("mockIntro()",'Test próbny')+`<h2 style="text-align:c
 `<button class="btn" onclick="mockStart()">🔁 Powtórz test</button><button class="btn g" onclick="go('prac')">Wróć</button>`;sess=null;window.scrollTo(0,0);M=null;}
 
 /* ===== WERSJA, NOWOŚCI, ZGŁOSZENIA ===== */
-const APP_VERSION='8.2';
+const APP_VERSION='8.4';
 const NEWS0=[{d:'2026-12-24',t:'Wersja 6.0 🏆',x:'WIELKA NOWOŚĆ:\n• liga znajomych\n• dodawanie znajomych kodem\n• kalendarz nauki'},{d:'2026-12-24',t:'Wersja 5.0 🚀',x:'WIELKA NOWOŚĆ:\n• początek HSK 2\n• fiszki, słuchanie, pisanie i kreski'},{d:'2026-12-24',t:'Wersja 4.0 🎉',x:'WIELKA NOWOŚĆ:\n• gra Smoczy deszcz\n• tryb spokojny i szybki\n• rekord i XP'},{d:'2026-12-24',t:'Wersja 3.9',x:'NOWE:\n• ćwiczenie słuchu'},{d:'2026-12-24',t:'Wersja 3.8',x:'NOWE:\n• ikona na ekranie telefonu\n• przypomnienie w kalendarzu\n• moje podsumowanie'},{d:'2026-12-24',t:'Wersja 3.7',x:'USUNIĘTE:\n• podgląd smoków'},{d:'2026-12-24',t:'Wersja 3.6',x:'NAPRAWIONE:\n• przycisk Sprawdź ponownie na przerwie\n• po 10 karmieniach smok jest najedzony'},{d:'2026-12-24',t:'Wersja 3.5',x:'NOWE:\n• smok z jajka\n• karmienie smoka znakami\n• smok mruga, skacze i śpi'},{d:'2026-12-24',t:'Wersja 3.4',x:'NOWE:\n• nowy chiński smok w zakładce Smok'},{d:'2026-12-24',t:'Wersja 3.3',x:'POPRAWIONE:\n• nowy rysunek smoka na przerwie'},{d:'2026-12-24',t:'Wersja 3.2',x:'NOWE:\n• nowa animacja przerwy technicznej'},{d:'2026-12-24',t:'Wersja 3.1',x:'NAPRAWIONE:\n• więcej angielskich napisów w wersji angielskiej'},{d:'2026-12-23',t:'Wersja 3.0',x:'DODANE:\n• przedmiot serii dla każdej rangi (od czekolady)\n• niższe progi rang\n• przycisk aktualizacji\n• ekran przerwy technicznej\n• poprawione pisanie z pamięci\n\nUSUNIĘTE:\n• tapety w tle\n• ogień przy serii'},{d:'2026-12-21',t:'Logowanie przez Google',x:'W Profilu możesz zalogować się kontem Google. Twój postęp zapisuje się na koncie i jest na każdym urządzeniu.'},{d:'2026-12-20',t:'Test próbny HSK 1',x:'40 pytań, 200 punktów, zdany od 120. Znajdziesz go w zakładce Ćwicz.'},{d:'2026-12-20',t:'Karaoke w piosenkach',x:'Tekst podświetla się z muzyką. Zsynchronizujesz piosenkę w jednym przejściu.'},{d:'2026-12-20',t:'Słownik i gramatyka',x:'Słownik, 14 zasad gramatyki z mini-testami, pinyin i tony, liczby i klasyfikatory.'},{d:'2026-12-19',t:'Lekcje 第X课 i test legendarny',x:'Każdy dział ma lekcje, a na końcu test legendarny z mówieniem, pismem i oceną.'}];
 let NEWS=null;
 const newsId=()=>{const a=NEWS||NEWS0;return a[0].d+'|'+a[0].t;};
@@ -1178,10 +1178,14 @@ let t;new MutationObserver(()=>{clearTimeout(t);t=setTimeout(put,80)}).observe(d
 .ach.r3.on{background:linear-gradient(110deg,#475569,#93c5fd)!important;color:#fff!important;text-shadow:0 1px 3px #000a;border:2px solid #fff8!important;border-radius:14px;padding:10px 12px;margin:6px 0;font-weight:800}
 .ach.r4.on{background:linear-gradient(110deg,#b91c1c,#facc15,#b91c1c)!important;color:#fff!important;text-shadow:0 1px 3px #000a;border:2px solid #fff8!important;border-radius:14px;padding:10px 12px;margin:6px 0;font-weight:800}
 </style>
-<style>#lf{max-width:520px;margin:8px auto;padding:10px 12px;border-radius:18px;background:#14102acc;border:1px solid #fff3;color:#fff;font:600 13px system-ui;display:flex;gap:10px;align-items:center}
+<style>body.ep{display:block;cursor:auto}#lf.h{display:none}#lfs{display:block;margin:6px 10px 0 auto;padding:5px 12px;border-radius:99px;border:1px solid #fff4;background:#14102acc;color:#fff;font:700 12px system-ui;cursor:pointer}body.ep #lfs{margin-top:calc(env(safe-area-inset-top) + 40px)}body.ep #lfs~#app{padding-top:8px}#lf{max-width:520px;margin:8px auto;padding:10px 12px;border-radius:18px;background:#14102acc;border:1px solid #fff3;color:#fff;font:600 13px system-ui;display:flex;gap:10px;align-items:center}
 #lf img{width:48px;height:48px;border-radius:10px}#lf .t{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}#lf a,#lf button{color:#ffd978;background:none;border:0;font:700 13px system-ui;text-decoration:none;cursor:pointer}
 #lf input{width:100%;margin:3px 0;padding:8px;border-radius:10px;border:1px solid #fff4;background:#0006;color:#fff}</style>
 <script>(()=>{const app=document.getElementById('app');if(!app)return;const box=document.createElement('div');box.id='lf';app.before(box);
+const sw=document.createElement('button');sw.id='lfs';sw.type='button';box.before(sw);
+let hid=false;try{hid=localStorage.getItem('kat_lf_hide')==='1'}catch(_){}
+const paint=()=>{box.classList.toggle('h',hid);sw.textContent=hid?'🎧 Pokaż muzykę':'🎧 Ukryj muzykę';sw.setAttribute('aria-pressed',String(!hid))};
+sw.onclick=()=>{hid=!hid;try{localStorage.setItem('kat_lf_hide',hid?'1':'0')}catch(_){}paint()};paint();
 const K='kat_listenbrainz',get=()=>{try{return localStorage.getItem(K)||''}catch(_){return ''}};
 const h=x=>String(x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let form=false,busy=false;
@@ -1190,13 +1194,20 @@ function setup(){form=true;box.innerHTML='<div style="flex:1"><input placeholder
 const u=box.querySelector('input'),[ok,no]=box.querySelectorAll('button');u.value=get();
 ok.onclick=()=>{try{localStorage.setItem(K,u.value.trim())}catch(_){}form=false;box.textContent='🎧 Sprawdzam…';load();};
 no.onclick=()=>{form=false;load();};}
+const covers={};
+async function cover(m,n,a,id){const t=box.querySelector('.t');if(!t||box.querySelector('img'))return;
+const yt=String((m.additional_info&&m.additional_info.origin_url)||'').match(/(?:youtube\.com\/watch\?(?:.*&)?v=|youtu\.be\/)([\w-]{11})/);
+let src=yt?'https://i.ytimg.com/vi/'+yt[1]+'/mqdefault.jpg':covers[a+'|'+n];
+if(src===undefined){try{const j=await (await fetch('https://itunes.apple.com/search?media=music&entity=song&limit=1&term='+encodeURIComponent(a+' '+n))).json();src=covers[a+'|'+n]=(j.results[0]&&j.results[0].artworkUrl100)||''}catch(_){src=''}}
+if(!t.isConnected||box.querySelector('img'))return;
+const i=document.createElement('img');i.alt='';i.style.objectFit='cover';i.onerror=()=>i.remove();if(src&&src.startsWith('https://')){i.src=src;box.prepend(i)}}
 async function load(){if(form||busy||document.hidden)return;const u=get();if(!u)return off('Czego słuchasz? Połącz ListenBrainz');busy=true;
 try{const base='https://api.listenbrainz.org/1/user/'+encodeURIComponent(u),ask=async x=>{const r=await fetch(base+x,{cache:'no-store'});if(!r.ok)throw r.status;return (await r.json()).payload.listens[0]};
 let t=await ask('/playing-now');const now=!!t;if(!t)t=await ask('/listens?count=1');
 if(form)return;if(!t)return off('Jeszcze nic nie słuchane');
 const m=t.track_metadata,n=m.track_name,a=m.artist_name,id=(m.mbid_mapping&&m.mbid_mapping.caa_release_mbid)||(m.additional_info&&m.additional_info.release_mbid)||'';
 box.innerHTML=(/^[0-9a-f-]{36}$/.test(id)?`<img alt="" src="https://coverartarchive.org/release/${id}/front-250" onerror="this.remove()">`:'')+`<div class="t"><small>${now?'▶ Teraz słuchasz':'Ostatnio słuchane'}</small><br>${h(n)}<br><small>${h(a)}</small></div>`+(/[\u4e00-\u9fff]/.test(n+a)?`<a target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent(a+' '+n+' 歌词 pinyin')}">📖 Tekst</a>`:'')+'<button type="button">⚙️</button>';
-box.querySelector('button').onclick=setup;}catch(e){if(!form)off(e===404?'ListenBrainz: sprawdź nazwę':'Brak połączenia z ListenBrainz')}finally{busy=false}}
+box.querySelector('button').onclick=setup;cover(m,n,a,id);}catch(e){if(!form)off(e===404?'ListenBrainz: sprawdź nazwę':'Brak połączenia z ListenBrainz')}finally{busy=false}}
 load();setInterval(load,20000);document.addEventListener('visibilitychange',load);})();</script>
 <style>#inf{position:fixed;inset:0 0 70px;z-index:40;overflow:auto;padding:16px;background:radial-gradient(circle at 15% 10%,#8a3f9e,transparent 45%),#10163a;color:#fff;font:500 14px system-ui}
 #inf>div{max-width:520px;margin:0 auto}#inf article{border:1px solid #fff3;background:#ffffff14;border-radius:18px;padding:14px;margin:10px 0}#inf h3{margin:0 0 6px}#inf small{color:#ffd978}</style>
