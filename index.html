@@ -88,7 +88,7 @@ const VOCAB = [["爱", "ài", "kochać"], ["八", "bā", "osiem"], ["爸爸", "b
 const SUPABASE_URL = "https://bbovodpkbjrmadzhguhm.supabase.co";
 const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJib3ZvZHBrYmpybWFkemhndWhtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk3Njc3MzMsImV4cCI6MjEwNTM0MzczM30.ec01aDUC2MRWS5J33D_eZye3J8IEpThaKHIBhPQkd1g";
 const SUPABASE_TABLE = "katorga_progress";
-let SYNC_ROW_ID = 0; let SYNC_CODE=''; // jeden wspólny wiersz dla jednej osoby (Ty)
+let SYNC_CODE='';
 
 let syncTimer = null;
 let syncInFlight = false;
@@ -102,123 +102,14 @@ function setSyncStatus(text, ok){
 
 function todayStr(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 
-async function pushToCloud(){if(SYNC_CODE||AUTH)return cloudPush();if(!SYNC_ROW_ID){setSyncStatus('Synchronizacja wyłączona',false);return;}
-  if(syncInFlight){ queueSync(); return; }
-  syncInFlight = true;
-  setSyncStatus('Synchronizuję…', false);
-  try{
-    // Pobieramy aktualny stan zdalny, żeby scalić mastery i minuty
-    // zamiast je nadpisać (unikamy utraty postępu z drugiego urządzenia).
-    const getRes = await fetch(`${SUPABASE_URL}/rest/v1/${SUPABASE_TABLE}?id=eq.${SYNC_ROW_ID}&select=*`, {
-      headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` }
-    });
-    const rows = getRes.ok ? await getRes.json() : [];
-    const remote = rows[0] || {};
-
-    const remoteMastery = remote.mastery || {};
-    const mergedMastery = Object.assign({}, remoteMastery, state.mastery);
-    state.mastery = mergedMastery;
-
-    const today = todayStr();
-    let minutes = state.pendingMinutes || 0;
-    if(remote.today_date === today){
-      minutes += (remote.today_minutes || 0);
-    }
-    state.pendingMinutes = 0;
-
-    const zdalne_sesje = remote.sessions || [];
-    const scalone_sesje = [...zdalne_sesje, ...(state.pendingSessions || [])].slice(-60);
-    state.pendingSessions = [];
-
-    // NAPRAWA: nigdy nie nadpisuj chmury niższym postępem (świeża instalacja = xp 0)
-    if((remote.xp||0) > state.xp){ state.xp = remote.xp; }
-    if((remote.level||1) > state.level){ state.level = remote.level; }
-    const rDay0 = remote.last_day || '';
-    if(rDay0 && rDay0 > (state.lastDay||'')){ state.lastDay = rDay0; state.streak = remote.streak||0; }
-    else if(rDay0 && rDay0 === state.lastDay && (remote.streak||0) > state.streak){ state.streak = remote.streak; }
-    const payload = {
-      id: SYNC_ROW_ID,
-      xp: state.xp,
-      level: state.level,
-      streak: state.streak,
-      last_day: state.lastDay,
-      mastery: mergedMastery,
-      last_device: 'telefon',
-      last_sync: new Date().toISOString(),
-      today_minutes: minutes,
-      today_date: today,
-      sessions: scalone_sesje,
-    };
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/${SUPABASE_TABLE}?on_conflict=id`, {
-      method: 'POST',
-      headers: {
-        'apikey': SUPABASE_KEY,
-        'Authorization': `Bearer ${SUPABASE_KEY}`,
-        'Content-Type': 'application/json',
-        'Prefer': 'resolution=merge-duplicates,return=minimal'
-      },
-      body: JSON.stringify([payload])
-    });
-    if(res.ok){
-      localStorage.setItem(STORE_KEY, JSON.stringify(state));
-      setSyncStatus(`Zsynchronizowano ✓ (Ty, teraz)`, true);
-    }else{
-      setSyncStatus('Błąd synchronizacji — ponawiam', false); setTimeout(queueSync, 15000);
-    }
-  }catch(e){
-    setSyncStatus('Brak połączenia', false); setTimeout(queueSync, 20000);
-  }finally{
-    syncInFlight = false;
-  }
-}
+async function pushToCloud(){if(syncOn())return cloudPush();setSyncStatus('Synchronizacja wyłączona',false);}
 
 function queueSync(){
   clearTimeout(syncTimer);
   syncTimer = setTimeout(pushToCloud, 1200);
 }
 
-async function pullFromCloud(){if(SYNC_CODE||AUTH)return cloudPull();if(!SYNC_ROW_ID){setSyncStatus('Synchronizacja wyłączona',false);return;}
-  setSyncStatus('Pobieram…', false);
-  try{
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/${SUPABASE_TABLE}?id=eq.${SYNC_ROW_ID}&select=*`, {
-      headers: {
-        'apikey': SUPABASE_KEY,
-        'Authorization': `Bearer ${SUPABASE_KEY}`
-      }
-    });
-    if(!res.ok){ setSyncStatus('Błąd pobierania', false); return; }
-    const rows = await res.json();
-    if(rows.length === 0){
-      await pushToCloud();
-      return;
-    }
-    const remote = rows[0];
-    if((remote.xp||0) > state.xp){ state.xp = remote.xp || 0; }
-    if((remote.level||1) > state.level){ state.level = remote.level || 1; }
-    // passa: decyduje data ostatniej lekcji, nie XP — lekcja z komputera też się liczy
-    const rDay = remote.last_day || '';
-    if(rDay && rDay > (state.lastDay || '')){
-      state.lastDay = rDay;
-      state.streak = remote.streak || 0;
-    }else if(rDay && rDay === state.lastDay && (remote.streak||0) > state.streak){
-      state.streak = remote.streak || 0;
-    }
-    // mastery zawsze scalamy (nie tylko przy wyższym XP) — inaczej
-    // fiszki przerobione na drugim urządzeniu nigdy by tu nie dotarły.
-    state.mastery = Object.assign({}, remote.mastery || {}, state.mastery);
-    state.lastKnownSessions = remote.sessions || [];
-    healLevel(); saveState(false);
-    renderStats();
-    renderChips();
-
-    const device = remote.last_device === 'desktop' ? 'komputer' : (remote.last_device === 'telefon' ? 'telefon' : '—');
-    const when = remote.last_sync ? new Date(remote.last_sync).toLocaleTimeString('pl-PL',{hour:'2-digit',minute:'2-digit'}) : '';
-    const todayMin = (remote.today_date === todayStr()) ? Math.round(remote.today_minutes||0) : 0;
-    setSyncStatus(`✓ ${device}${when ? ', '+when : ''} · dziś: ${todayMin} min`, true);
-  }catch(e){
-    setSyncStatus('Brak połączenia', false);
-  }
-}
+async function pullFromCloud(){if(syncOn())return cloudPull();setSyncStatus('Synchronizacja wyłączona',false);}
 
 
 let chineseVoice = null;
@@ -502,7 +393,7 @@ window.addEventListener('pagehide',()=>{try{localStorage.setItem(STORE_KEY,JSON.
 /* ===== BIBLIOTEKA: teksty, piosenki, pisanie, zdania, pismo, wymowa, rozmowa ===== */
 const pool=()=>CHUNKS.flatMap((c,i)=>unlocked(i)?c:[]);
 const back=(f,l)=>`<button class="btn g" onclick="${f}">← ${l||'Wróć'}</button>`;
-function lib(){return `<h2>Biblioteka</h2><button class="btn" onclick="vRef()">📚 Słownik i gramatyka</button><button class="btn g" onclick="vSongs()">🎵 Piosenki</button><button class="btn g" onclick="vTexts()">📖 Teksty do czytania</button><button class="btn g" onclick="startWrite()">✍️ Pisanie (wpisz znaki)</button><button class="btn g" onclick="startSent()">🧩 Układanie zdań</button><button class="btn g" onclick="startHw()">🖌️ Pismo odręczne</button><button class="btn g" onclick="startMem()">🧠 Pisanie z pamięci</button><button class="btn g" onclick="startSpk()">🎤 Wymowa</button><button class="btn g" onclick="vDialog()">💬 Scenki rozmów</button>`;}
+function lib(){return `<h2>Biblioteka</h2><button class="btn" onclick="vRef()">📚 Słownik i gramatyka</button><button class="btn g" onclick="vSongs()">🎵 Piosenki</button><button class="btn g" onclick="vTexts()">📖 Teksty do czytania</button><button class="btn g" onclick="startWrite()">✍️ Pisanie: wpisz i narysuj</button><button class="btn g" onclick="startSent()">🧩 Układanie zdań</button><button class="btn g" onclick="startHw()">🖌️ Pismo odręczne</button><button class="btn g" onclick="startSpk()">🎤 Wymowa</button><button class="btn g" onclick="vDialog()">💬 Scenki rozmów</button>`;}
 let tx={py:0,pl:0};
 function lines(a,i,fn){return `<div class="card"><label><input type="checkbox" ${tx.py?'checked':''} onchange="tx.py=this.checked?1:0;${fn}(${i})"> pinyin</label> &nbsp; <label><input type="checkbox" ${tx.pl?'checked':''} onchange="tx.pl=this.checked?1:0;${fn}(${i})"> polski</label><br><small>Stuknij linijkę, żeby jej posłuchać</small></div>`+a.map(l=>`<div class="card" data-h="${l[0]}" onclick="speakHanzi(this.dataset.h)"><div style="font-size:24px">${l[0]}</div>${tx.py?`<small>${tc(l[1])}</small><br>`:''}${tx.pl?`<span class="dim">${l[2]}</span>`:''}</div>`).join('');}
 function vTexts(){$('#main').innerHTML=back("go('prac')")+'<h2>📖 Teksty</h2>'+TEXTS.map((t,i)=>`<button class="opt" onclick="vText(${i})">${t.t}</button>`).join('');}
@@ -679,7 +570,6 @@ m.innerHTML=`<h2>Panel użytkownika</h2><div style="display:flex;gap:8px"><butto
 <div class="card"><b>💬 Moje zdania (${ms.length})</b><button class="btn g" onclick="mineGo('sent')">🧩 Układaj moje zdania</button>`+ms.map((z,i)=>`<div class="row" data-h="${esc(z.words.join(''))}" onclick="speakHanzi(this.dataset.h)"><span style="font-size:20px">${esc(z.words.join(' '))}</span><span>${esc(z.meaning)} <button class="pill" onclick="event.stopPropagation();sentDel(${i})">✕</button></span></div>`).join('')+`</div>`;}
 
 /* ===== UDOSTĘPNIANIE, PASEK CELU, PODSUMOWANIE JAK W DUOLINGO, ROZMOWY ===== */
-function setSync(){const v=$('#sc').value.trim().replace(/\D/g,'');state.set=state.set||{};state.set.sync=v;SYNC_ROW_ID=Number(v)||0;saveState();toast(v?'Sync włączony':'Sync wyłączony');if(v)pullFromCloud();else setSyncStatus('Synchronizacja wyłączona',false);}
 function shareApp(){const d={title:'Katorga — chiński HSK 1',text:'Ucz się chińskiego z Katorgą!',url:location.href};if(navigator.share)navigator.share(d).catch(()=>{});else{try{navigator.clipboard.writeText(location.href);toast('Skopiowano link');}catch(e){toast('Skopiuj adres strony');}}}
 function goalCount(){touch();return state.daily.seen.length;}
 function goalBar(){const e=document.getElementById('gb');if(!e)return;const n=goalCount(),g=DAILY_GOAL,p=Math.min(100,n/g*100);e.innerHTML=`<div class="gbw"><span>🎯 ${n>=g?'Cel dnia osiągnięty!':'Cel dnia'}</span><b>${Math.min(n,g)}/${g}</b></div><div class="bar"><i style="width:${p}%;${n>=g?'background:linear-gradient(90deg,#4fe39a,#ffc857)':''}"></i></div>`;}
@@ -788,7 +678,7 @@ $('#main').innerHTML=back("mockIntro()",'Test próbny')+`<h2 style="text-align:c
 `<button class="btn" onclick="mockStart()">🔁 Powtórz test</button><button class="btn g" onclick="go('prac')">Wróć</button>`;sess=null;window.scrollTo(0,0);M=null;}
 
 /* ===== WERSJA, NOWOŚCI, ZGŁOSZENIA ===== */
-const APP_VERSION='7.1';
+const APP_VERSION='8.2';
 const NEWS0=[{d:'2026-12-24',t:'Wersja 6.0 🏆',x:'WIELKA NOWOŚĆ:\n• liga znajomych\n• dodawanie znajomych kodem\n• kalendarz nauki'},{d:'2026-12-24',t:'Wersja 5.0 🚀',x:'WIELKA NOWOŚĆ:\n• początek HSK 2\n• fiszki, słuchanie, pisanie i kreski'},{d:'2026-12-24',t:'Wersja 4.0 🎉',x:'WIELKA NOWOŚĆ:\n• gra Smoczy deszcz\n• tryb spokojny i szybki\n• rekord i XP'},{d:'2026-12-24',t:'Wersja 3.9',x:'NOWE:\n• ćwiczenie słuchu'},{d:'2026-12-24',t:'Wersja 3.8',x:'NOWE:\n• ikona na ekranie telefonu\n• przypomnienie w kalendarzu\n• moje podsumowanie'},{d:'2026-12-24',t:'Wersja 3.7',x:'USUNIĘTE:\n• podgląd smoków'},{d:'2026-12-24',t:'Wersja 3.6',x:'NAPRAWIONE:\n• przycisk Sprawdź ponownie na przerwie\n• po 10 karmieniach smok jest najedzony'},{d:'2026-12-24',t:'Wersja 3.5',x:'NOWE:\n• smok z jajka\n• karmienie smoka znakami\n• smok mruga, skacze i śpi'},{d:'2026-12-24',t:'Wersja 3.4',x:'NOWE:\n• nowy chiński smok w zakładce Smok'},{d:'2026-12-24',t:'Wersja 3.3',x:'POPRAWIONE:\n• nowy rysunek smoka na przerwie'},{d:'2026-12-24',t:'Wersja 3.2',x:'NOWE:\n• nowa animacja przerwy technicznej'},{d:'2026-12-24',t:'Wersja 3.1',x:'NAPRAWIONE:\n• więcej angielskich napisów w wersji angielskiej'},{d:'2026-12-23',t:'Wersja 3.0',x:'DODANE:\n• przedmiot serii dla każdej rangi (od czekolady)\n• niższe progi rang\n• przycisk aktualizacji\n• ekran przerwy technicznej\n• poprawione pisanie z pamięci\n\nUSUNIĘTE:\n• tapety w tle\n• ogień przy serii'},{d:'2026-12-21',t:'Logowanie przez Google',x:'W Profilu możesz zalogować się kontem Google. Twój postęp zapisuje się na koncie i jest na każdym urządzeniu.'},{d:'2026-12-20',t:'Test próbny HSK 1',x:'40 pytań, 200 punktów, zdany od 120. Znajdziesz go w zakładce Ćwicz.'},{d:'2026-12-20',t:'Karaoke w piosenkach',x:'Tekst podświetla się z muzyką. Zsynchronizujesz piosenkę w jednym przejściu.'},{d:'2026-12-20',t:'Słownik i gramatyka',x:'Słownik, 14 zasad gramatyki z mini-testami, pinyin i tony, liczby i klasyfikatory.'},{d:'2026-12-19',t:'Lekcje 第X课 i test legendarny',x:'Każdy dział ma lekcje, a na końcu test legendarny z mówieniem, pismem i oceną.'}];
 let NEWS=null;
 const newsId=()=>{const a=NEWS||NEWS0;return a[0].d+'|'+a[0].t;};
@@ -837,9 +727,9 @@ async function cloudPull(){if(!syncOn())return;try{setSyncStatus('Synchronizuję
 if(AUTH&&SYNC_CODE&&!(state.set||{}).linked){try{const o=await rpc('katorga_get',{p_code:SYNC_CODE});if(o&&typeof o==='object')mergeState(o);state.set=state.set||{};state.set.linked=1;}catch(e){}}
 if(r&&typeof r==='object')mergeState(r);saveState(false);if(sigS()!==s0){renderStats();bgSet((state.set||{}).bg||'snow');}await cloudPush();}catch(e){syncErr(e);}}
 function newCode(){const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',b=new Uint8Array(16);(window.crypto||window.msCrypto).getRandomValues(b);const c=[...b].map(x=>A[x%32]);return 'KAT-'+[0,4,8,12].map(i=>c.slice(i,i+4).join('')).join('-');}
-function setSyncCode(v){state.set=state.set||{};state.set.sync=v;SYNC_CODE=/^[A-Za-z0-9-]{12,64}$/.test(v)?v:'';SYNC_ROW_ID=SYNC_CODE?0:(Number(v)||0);saveState(false);go(view,true);if(v)pullFromCloud();else setSyncStatus('Synchronizacja wyłączona',false);}
+function setSyncCode(v){state.set=state.set||{};state.set.sync=v;SYNC_CODE=/^[A-Za-z0-9-]{12,64}$/.test(v)?v:'';saveState(false);go(view,true);if(v)pullFromCloud();else setSyncStatus('Synchronizacja wyłączona',false);}
 function syncNew(){setSyncCode(newCode());toast('Synchronizacja włączona. Zapisz swój kod!');}
-function syncJoin(){const v=($('#sc').value||'').trim().toUpperCase();if(/^[A-Z0-9-]{12,64}$/.test(v)||/^\d{1,9}$/.test(v)){setSyncCode(v);toast('Łączę z kodem…');}else toast('Nieprawidłowy kod');}
+function syncJoin(){const v=($('#sc').value||'').trim().toUpperCase();if(/^[A-Z0-9-]{12,64}$/.test(v)){setSyncCode(v);toast('Łączę z kodem…');}else toast('Nieprawidłowy kod');}
 function syncOff(){setSyncCode('');toast('Synchronizacja wyłączona');}
 function syncCopy(){const c=(state.set||{}).sync||'';try{navigator.clipboard.writeText(c);toast('Skopiowano kod');}catch(e){toast('Przepisz kod ręcznie');}}
 function codeCard(){const c=(state.set||{}).sync||'';
@@ -899,6 +789,18 @@ q('#kn').onclick=()=>{if(k>=n){k=0;w.hideCharacter({duration:0});t('Kreska 0 z '
 q('#ka').onclick=()=>{k=n;t('Wszystkie kreski: '+n);w.animateCharacter();};
 q('#kq').onclick=()=>{t('Rysuj kreskę 1 z '+n);w.quiz({showHintAfterMisses:1,onCorrectStroke:d=>{if(d.strokesRemaining)t('Rysuj kreskę '+(d.strokeNum+2)+' z '+n);},onComplete:()=>t('Brawo! Cały znak gotowy')});};
 q('#kx').onclick=()=>o.remove();o.querySelectorAll('[data-j]').forEach(x=>x.onclick=()=>strokes(word,+x.dataset.j));}
+/* ===== 7.2: jedno ćwiczenie pisania (pinyin → wpisz znaki → narysuj) ===== */
+startWrite=startMem=function(l0){const l=shuf(l0||pool()).slice(0,8);if(!l.length)return;sess={k:0,list:l,i:0,c:0};wr();};
+wr=function(){const w=sess.list[sess.i];if(!w)return done('quiz');seen(w[0]);sess.w=w;
+$('#main').innerHTML=`<small>${sess.i+1} / ${sess.list.length} · ✔ ${sess.c}</small><div class="card" style="text-align:center"><b style="font-size:26px">${tc(w[1])}</b><br><small>${w[2]}</small></div><div id="wbox"><input id="wi" class="inp" placeholder="1. Wpisz po chińsku" autocomplete="off" autocapitalize="off"><button class="btn" onclick="wrC()">Sprawdź</button></div>`;};
+wrC=function(){const w=sess.w;sess.typed=$('#wi').value.trim()===w[0];sess.chars=[...w[0]].filter(c=>HZ[c]);sess.j=0;sess.bad=0;wrD();};
+function wrD(){const box=$('#wbox'),w=sess.w,c=sess.chars[sess.j];if(!box||sess.w!==w)return;if(!c)return wrEnd(true);
+box.innerHTML=`<p style="text-align:center">${sess.typed?'✅ Dobrze wpisane':'❌ Poprawnie: <b style="font-size:24px">'+w[0]+'</b>'}<br>2. Narysuj znak ${sess.j+1} z ${sess.chars.length}</p><div id="wd" style="width:280px;height:280px;margin:0 auto;background:#fff;border-radius:18px;touch-action:none"></div><button class="btn g" id="wn">Nie pamiętam (pomiń)</button>`;
+const hw=HanziWriter.create($('#wd'),c,{width:280,height:280,padding:10,showCharacter:false,showOutline:false,strokeColor:'#222',drawingColor:'#8b6bff',drawingWidth:18,charDataLoader:x=>HZ[x]});
+const next=()=>{if($('#wbox')!==box)return;sess.j++;wrD();};
+$('#wn').onclick=()=>{sess.bad+=99;hw.cancelQuiz();next();};
+hw.quiz({showHintAfterMisses:2,onComplete:r=>{sess.bad+=r.totalMistakes;setTimeout(next,700);}});}
+function wrEnd(){const w=sess.w,ok=sess.typed&&sess.bad<=2*sess.chars.length;if(ok)sess.c++;setM(w[0],ok);award(ok?5:0);toast(ok?'✅ Świetnie!':'🔁 Poćwicz jeszcze: '+w[0]);sess.i++;sess.w=null;wr();}
 const go0=go;go=function(v,keep){go0(v,keep);if(v!=='me'&&v!=='panel')return;
 const m=$('#main'),A=document.createElement('div'),B=document.createElement('div');vMe(A);vPanel(B);
 const me=[...A.children],pn=[...B.children],av=pn.find(e=>e.querySelector('#pn'));
@@ -941,7 +843,24 @@ setTimeout(checkUpdate,1500);setInterval(checkUpdate,120000);document.addEventLi
 document.head.insertAdjacentHTML('beforeend','<style>#main .card p{white-space:pre-line}</style>');
 /* ===== 3.5: żywe smoki ===== */
 const T=(x,y,ch,sz,cls)=>`<text x="${x}" y="${y}" font-size="${sz||14}" text-anchor="middle" class="${cls||'fl8'}">${ch}</text>`;
-const HEAD=(a,b,sleep)=>`<path d="M42 62L14 52L32 72L10 82L34 88L22 104L48 98ZM98 62L126 52L108 72L130 82L106 88L118 104L92 98Z" fill="#ffc857" stroke="#c98a1c" stroke-width="2" stroke-linejoin="round"/><path d="M50 36Q40 24 42 6M43 20L28 12M45 29L30 28M90 36Q100 24 98 6M97 20L112 12M95 29L110 28" fill="none" stroke="#ffd978" stroke-width="6" stroke-linecap="round"/><path d="M38 54Q40 30 70 30Q100 30 102 54Q106 72 94 80Q104 108 70 112Q36 108 46 80Q34 72 38 54Z" fill="${a}" stroke="#4a1530" stroke-width="3"/><path d="M62 34L70 20L78 34Z" fill="#ffc857"/><path d="M42 52Q52 40 66 54M98 52Q88 40 74 54" fill="none" stroke="#ffc857" stroke-width="6" stroke-linecap="round"/>${sleep?'<path d="M47 60q8 7 16 0M77 60q8 7 16 0" fill="none" stroke="#1a1030" stroke-width="4" stroke-linecap="round"/>':'<g class="ey"><ellipse cx="55" cy="60" rx="9" ry="7" fill="#fff"/><ellipse cx="85" cy="60" rx="9" ry="7" fill="#fff"/><path d="M57 54v12M83 54v12" stroke="#1a1030" stroke-width="5" stroke-linecap="round"/></g>'}<ellipse cx="70" cy="86" rx="24" ry="16" fill="${b}" stroke="#4a1530" stroke-width="2"/><path d="M58 78q6-5 8 3M82 78q-6-5-8 3" fill="none" stroke="#4a0815" stroke-width="4" stroke-linecap="round"/><path d="M52 97Q70 108 88 97" fill="#4a0815"/><path d="M56 98l4 10 4-8ZM84 98l-4 10-4-8Z" fill="#fff"/><path d="M50 86C24 80 24 108 6 104M90 86C116 80 116 108 134 104" fill="none" stroke="#ffd978" stroke-width="3.500" stroke-linecap="round"/>`;
+const HEAD0=(a,b,sleep)=>{const g='hg'+String(a).replace(/\W/g,''),L='fill="none" stroke-linecap="round" stroke-linejoin="round"',M=d=>`<g transform="translate(140 0) scale(-1 1)">${d}</g>`,two=d=>d+M(d);
+const eye=x=>`<ellipse cx="${x}" cy="60" rx="11" ry="11.500" fill="#fff" stroke="#2a0f2e" stroke-width="2.500"/><circle cx="${x}" cy="61" r="8" fill="#ffb300"/><ellipse cx="${x}" cy="61" rx="3.500" ry="7" fill="#1a0a20"/><circle cx="${x-3}" cy="57" r="3" fill="#fff"/><circle cx="${x+3}" cy="65" r="1.500" fill="#fff"/>`;
+return `<defs><radialGradient id="${g}" cx=".4" cy=".3" r=".8"><stop offset="0" stop-color="${b}"/><stop offset=".55" stop-color="${a}"/><stop offset="1" stop-color="${a}"/></radialGradient></defs>`
++two('<path d="M44 46Q22 34 12 42Q24 46 28 54Q10 52 4 66Q20 64 26 70Q10 76 10 92Q24 82 32 84Q22 96 30 108Q38 94 52 94Z" fill="#ff7a3d" stroke="#8a2a10" stroke-width="2" stroke-linejoin="round"/><path d="M42 52Q28 46 20 50Q30 56 32 62Q20 64 16 74Q28 72 34 76Q22 82 22 92Q34 82 46 88Z" fill="#ffc857"/>')
++two(`<path d="M52 40Q44 24 46 4M47 24Q36 22 30 8M46 15L56 6" ${L} stroke="#7a4a08" stroke-width="9"/><path d="M52 40Q44 24 46 4M47 24Q36 22 30 8M46 15L56 6" ${L} stroke="#ffd978" stroke-width="5"/>`)
++two(`<path d="M42 54Q22 52 20 34Q36 36 48 46Z" fill="${a}" stroke="#2a0f2e" stroke-width="2.500"/><path d="M39 50Q28 48 26 40Q35 42 43 47Z" fill="#ff9db0"/>`)
++`<path d="M70 30C94 30 104 44 104 60C112 72 106 88 94 92C92 108 80 114 70 114C60 114 48 108 46 92C34 88 28 72 36 60C36 44 46 30 70 30Z" fill="url(#${g}) ${a}" stroke="#2a0f2e" stroke-width="3"/>`
++`<path d="M60 40q5 6 10 0q5 6 10 0M65 47q5 6 10 0" ${L} stroke="${b}" stroke-width="2" opacity=".8"/><path d="M62 34L66 20L70 30L74 20L78 34Z" fill="#ff7a3d" stroke="#8a2a10" stroke-width="1.500"/>`
++(sleep?two('<path d="M45 61q10 8 20 0" fill="none" stroke="#2a0f2e" stroke-width="4" stroke-linecap="round"/>'):`<g class="ey">${eye(55)}${eye(85)}</g>`)
++two(`<path d="M40 50Q50 39 66 49Q52 46 40 50Z" fill="#ffc857" stroke="#8a5a00" stroke-width="2" stroke-linejoin="round"/><ellipse cx="43" cy="76" rx="6" ry="3.500" fill="#ff6f91" opacity=".65"/>`)
++`<ellipse cx="70" cy="87" rx="25" ry="17" fill="${b}" stroke="#2a0f2e" stroke-width="2.500"/><path d="M53 92Q70 98 87 92Q84 108 70 108Q56 108 53 92Z" fill="#6d0f2a" stroke="#2a0f2e" stroke-width="2"/><path d="M60 104Q70 96 80 104Q76 108 70 108Q64 108 60 104Z" fill="#ff6f91"/><path d="M57 93l4 8 4-6ZM83 93l-4 8-4-6Z" fill="#fff"/><ellipse cx="70" cy="77" rx="12" ry="6" fill="${a}"/>`
++two(`<ellipse cx="64" cy="78" rx="2.500" ry="3" fill="#2a0f2e"/><path d="M50 84C30 74 24 96 8 90C2 88 2 80 9 80" ${L} stroke="#ffd978" stroke-width="3.500"/>`)
++`<circle cx="70" cy="57" r="0"/><path d="M70 27l5 6-5 6-5-6Z" fill="#7ff3ff" stroke="#0b4f86" stroke-width="1.500"/>`;};
+const HEAD=(a,b,sleep)=>{let n=['#b8743a','#aab4c4','#f2b632','#58d3ff','#a56bff','#ff4d5e','#3a3a4a','#5a4bff','#ffc857','#2fd6a1','#ff8ad8','#fff','#ffc857'].indexOf(a);if(n<0)n=[...String(a)].reduce((t,c)=>t+c.charCodeAt(0),0)%13;
+const M=[['#ff7a3d','#ffc857'],['#6c7fa8','#dfe8f7'],['#ff4d5e','#ffd34d'],['#2b6fe0','#9ff0ff'],['#6b2fd0','#ff9ef0'],['#8a0f2a','#ff8a3d'],['#d1203a','#6a6a80'],['#1fd1ff','#c9b8ff'],['#ff5d6c','#fff1a8'],['#0c8a5a','#c8f76a'],['#ff4fa8','#ffe0f4'],['#8fb8ff','#ffe6ff'],['#d1001f','#ffd34d']][n];
+const up='M52 40Q44 24 46 4M47 24Q36 22 30 8M46 15L56 6';
+const H=[up,'M52 40Q30 30 24 8Q22 2 32 4','M52 40Q40 26 42 10L34 0M42 10L52 2M46 26L28 22L20 10','M52 40Q18 38 20 16Q24 4 36 14Q40 24 30 24'][n%4];
+return HEAD0(a,b,sleep).split(up).join(H).split('#ff7a3d').join('§1').split('#ffc857').join(M[1]).split('§1').join(M[0]).split('#7ff3ff').join(M[1]);};
 const WING=`<path class="wg" d="M36 60Q0 0 -18 30Q-2 30 -4 46Q10 40 12 58Q22 52 36 76Z" fill="#fff1c4" stroke="#c98a1c" stroke-width="2"/><g transform="translate(140 0) scale(-1 1)"><path class="wg" d="M36 60Q0 0 -18 30Q-2 30 -4 46Q10 40 12 58Q22 52 36 76Z" fill="#fff1c4" stroke="#c98a1c" stroke-width="2"/></g>`;
 const CROWN=`<path d="M52 28L48 6l12 10L70 0l10 16 12-10-4 22Z" fill="#ffd34d" stroke="#a66b00" stroke-width="2"/><circle cx="70" cy="18" r="4" fill="#e63950"/>`;
 const HALO=`<ellipse class="fl8" cx="70" cy="-10" rx="30" ry="7" fill="none" stroke="#fff3a0" stroke-width="5"/>`;
@@ -963,8 +882,16 @@ const DX=[
 const sleeping=()=>state.lastDay&&state.lastDay<addDays(todayStr(),-2);
 dsvg=function(forced){const g=forced!==undefined,k=g?forced:ri(),[a,b]=SK[k%SK.length],S=!g&&sleeping(),open=`<svg ${g?'class="gal"':'id="dsvg" onclick="petDragon()"'} viewBox="-22 -24 184 164">`;
 if(!g&&state.xp<100)return open+`<g class="wob"><ellipse cx="70" cy="66" rx="40" ry="52" fill="#f0c48a" stroke="#8a5a2a" stroke-width="3"/><circle cx="55" cy="50" r="7" fill="#e63950"/><circle cx="86" cy="80" r="9" fill="#ffc857"/>${state.xp>=50?'<path d="M32 62l14-10 10 14 14-16 12 16 14-12 12 10" fill="none" stroke="#5a3010" stroke-width="3"/>':''}</g></svg>`;
-const [,back,front]=DX[k],long=k>=3?`<path class="wig" d="M70 100C150 90 150 140 96 132S30 118 8 134" fill="none" stroke="${a}" stroke-width="15" stroke-linecap="round"/><path class="wig" d="M70 100C150 90 150 140 96 132S30 118 8 134" fill="none" stroke="#ffc857" stroke-width="4" stroke-dasharray="3 9"/>`:'';
-const head=HEAD(a,b,S);return open+back()+long+(k<3?`<g transform="translate(14 20) scale(.8)">${head}${front()}</g>`:head+front())+(S?T(130,10,'💤',26):'')+(!S&&!g&&state.lastDay===todayStr()?T(120,-4,'💖',18):'')+'</svg>';};
+const [,back,front]=DX[k],long=RANGI_XP[k].xp>=1600?`<path class="wig" d="M70 100C150 90 150 140 96 132S30 118 8 134" fill="none" stroke="${a}" stroke-width="15" stroke-linecap="round"/><path class="wig" d="M70 100C150 90 150 140 96 132S30 118 8 134" fill="none" stroke="#ffc857" stroke-width="4" stroke-dasharray="3 9"/>`:'';
+const head=HEAD(a,b,S);return open+back()+long+(RANGI_XP[k].xp<1600?`<g transform="translate(14 20) scale(.8)">${head}${front()}</g>`:head+front())+(S?T(130,10,'💤',26):'')+(!S&&!g&&state.lastDay===todayStr()?T(120,-4,'💖',18):'')+'</svg>';};
+/* ===== 7.5: więcej rang i smoków ===== */
+(()=>{const mid=[[150,'🟤 Bursztynowy Smok','#d9771c','#ffd9a0'],[550,'⚪ Perłowy Smok','#e9dfd2','#fffaf2'],[1200,'🟢 Jadeitowy Smok','#3fbf7f','#d4f7e4'],[2300,'🔵 Szafirowy Smok','#2f6bff','#c5d6ff'],[4000,'🌸 Smok Kwitnącej Wiśni','#ff9ec4','#ffe3ef'],[6500,'🔥 Ognisty Smok','#ff6a1f','#ffd0a8'],[10000,'❄️ Lodowy Smok','#8fe3ff','#e8fbff'],[15000,'⚡ Smok Burzy','#3d4fbf','#b9c4ff'],[21000,'🌊 Smok Oceanu','#0fa3a3','#bdf3ee'],[30000,'🌙 Smok Księżyca','#8d86c9','#e7e4ff'],[42000,'☀️ Smok Słońca','#ffb01f','#fff0b0'],[62000,'🌈 Tęczowy Smok','#e05bff','#c6fff0']];
+const top=[[100000,'🏯 Smok Zakazanego Miasta','#c8102e','#ffd978'],[130000,'🪷 Smok Niebios','#7fd8c8','#f4fffb'],[175000,'🐉👑 Cesarz Wszystkich Smoków','#ffd700','#fffbe0']];
+const R=[],D=[],S=[],add=(xp,label,d,c)=>{R.push({xp,label});D.push(d);S.push(c);};
+const oR=RANGI_XP.slice(),oD=DX.slice(),oS=SK.slice();
+oR.forEach((r,i)=>{add(r.xp,r.label,oD[i],oS[i]);const m=mid[i];if(m)add(m[0],m[1],oD[i],[m[2],m[3]]);});
+top.forEach(t=>add(t[0],t[1],oD[oD.length-1],[t[2],t[3]]));
+RANGI_XP.splice(0,RANGI_XP.length,...R);DX.splice(0,DX.length,...D);SK.splice(0,SK.length,...S);})();
 function petDragon(){const s=$('#dsvg');s.classList.remove('jump');s.getBoundingClientRect();s.classList.add('jump');toast(sleeping()?'Zzz… Zrób lekcję, to się obudzę':['你好!','Jestem głodny 🍜','Ćwicz ze mną 🐲','Łaskocze!'][Math.floor(Math.random()*4)]);}
 function feed(){const d=todayStr();if(!state.fed||state.fed.d!==d)state.fed={d,n:0};if(state.fed.n>=10){$('#main').innerHTML=`<div class="card" style="text-align:center">${dsvg(ri())}<h2>${LANG()?'The dragon is full! 😋':'Smok jest najedzony! 😋'}</h2><small>${LANG()?'10/10 today. Come back tomorrow.':'Dziś 10/10. Wróć jutro.'}</small></div><button class="btn" onclick="go('dragon')">Wróć</button>`;return;}const l=shuf([...pool()]),w=l[0];if(!w)return;const opts=shuf([w,...shuf(VOCAB.filter(v=>v[0]!==w[0])).slice(0,2)]);
 $('#main').innerHTML=`<div class="card" style="text-align:center">${dsvg(ri())}<h2>${w[2]}</h2><small>Który znak dać smokowi? Dziś: ${state.fed.n}/10</small></div>`+opts.map(o=>`<button class="btn g fdb" style="font-size:36px">${o[0]}</button>`).join('')+'<button class="btn" onclick="go(\'dragon\')">Wróć</button>';
@@ -1035,7 +962,7 @@ el.innerHTML=`<b>${tier(wk())}</b><p><small>${L2('Ten tydzień (od poniedziałku
 catch(e){const el=$('#lgb');if(el)el.textContent=e===404?L2('Liga nie jest jeszcze włączona. Trzeba uruchomić supabase_liga.sql.','The league is not set up yet.'):L2('Brak połączenia. Spróbuj później.','No connection. Try later.');}}
 setTimeout(()=>{wk();pushMe().catch(()=>{});},2500);document.addEventListener('visibilitychange',()=>{if(document.hidden)pushMe().catch(()=>{});});
 const go5=go;go=function(v,keep){go5(v,keep);if(v==='me'||v==='map')$('#main').insertAdjacentHTML('afterbegin',`<button class="btn" onclick="league()">🏆 ${L2('Liga znajomych','Friends league')}</button>`);if(v==='me')$('#main').insertAdjacentHTML('afterbegin',`<button class="btn g" onclick="calendar()">📅 ${L2('Kalendarz','Calendar')}</button>`);};
-let state=loadState();DAILY_GOAL=(state.set||{}).goal||10;{const _c=String((state.set||{}).sync||'');SYNC_CODE=/^[A-Za-z0-9-]{12,64}$/.test(_c)?_c:'';SYNC_ROW_ID=SYNC_CODE?0:(Number(_c)||0);}setEN();healLevel();checkStreak();hdr();go('map');goalBar();pullFromCloud();loadNews();authInfo();bgSet((state.set||{}).bg||'snow');splash();addEventListener('resize',()=>bgSet((state.set||{}).bg||'snow'));
+let state=loadState();DAILY_GOAL=(state.set||{}).goal||10;{const _c=String((state.set||{}).sync||'');SYNC_CODE=/^[A-Za-z0-9-]{12,64}$/.test(_c)?_c:'';}setEN();healLevel();checkStreak();hdr();go('map');goalBar();pullFromCloud();loadNews();authInfo();bgSet((state.set||{}).bg||'snow');splash();addEventListener('resize',()=>bgSet((state.set||{}).bg||'snow'));
 
 </script><script>(()=>{
 const DAYS=['2026-12-25','2026-12-26','2026-12-27','2026-12-28','2026-12-29','2026-12-30','2026-12-31'];
@@ -1080,7 +1007,7 @@ let box;
 const view=h=>{box.innerHTML='<div>'+h+'<button id="x">Zamknij</button></div>';box.querySelector('#x').onclick=()=>{box.remove();box=null};box.scrollTop=0};
 const btns=(list,fn)=>box.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>fn(list[+b.dataset.a],b));
 function menu(){
- view(dragon+'<h2>Imperialny Speedrun HSK 1</h2><div class="c">XP: <b>'+S.xp+'</b> · ukończone: '+Object.keys(S.done).length+'/7'+(S.done[6]?'<br>👑 Ranga: Cesarski Smok':'')+'<div class="bar"><u style="width:'+Object.keys(S.done).length/7*100+'%"></u></div></div>'+calendar()+DAYS.map((d,i)=>'<button class="m" data-a="'+i+'" '+(open(i)&&!S.done[i]?'':'disabled')+'>'+(S.done[i]?'✅':open(i)?'⚔️':'🔒')+' '+d.slice(8)+'.12 · '+NAMES[i]+'<small>'+(S.done[i]?'Wynik '+S.done[i].ok+'/'+S.done[i].n:'słówka · gramatyka · test · XP')+'</small></button>').join('')+'<div class="c"><b>🏛️ Gablota artefaktów</b>'+ART.map((a,i)=>'<div class="ach '+(S.done[i]?'on':'')+'">'+a+'</div>').join('')+'</div>'+(S.done[6]?'<div class="c seal"><h2>Certyfikat</h2>Chińska Katorga · HSK 1<br>25–31.12.2026<br>'+S.xp+' XP · '+Object.keys(S.done).length+'/7 dni<br><b>Cesarski Smok</b></div>':'')+'<div class="c"><b>Osiągnięcia</b>'+ACH.map(a=>'<div class="ach '+(a[2]()?'on':'')+'">'+a[0]+' '+a[1]+'</div>').join('')+'</div>');
+ view(dragon+'<h2>Imperialny Speedrun HSK 1</h2><div class="c">XP: <b>'+S.xp+'</b> · ukończone: '+Object.keys(S.done).length+'/7'+(S.done[6]?'<br>👑 Ranga: Cesarski Smok':'')+'<div class="bar"><u style="width:'+Object.keys(S.done).length/7*100+'%"></u></div></div>'+calendar()+DAYS.map((d,i)=>'<button class="m" data-a="'+i+'" '+(open(i)&&!S.done[i]?'':'disabled')+'>'+(S.done[i]?'✅':open(i)?'⚔️':'🔒')+' '+d.slice(8)+'.12 · '+NAMES[i]+'<small>'+(S.done[i]?'Wynik '+S.done[i].ok+'/'+S.done[i].n:'słówka · gramatyka · test · XP')+'</small></button>').join('')+'<div class="c"><b>🏛️ Gablota artefaktów</b>'+ART.map((a,i)=>'<div class="ach '+(S.done[i]?'on':'')+'">'+a+'</div>').join('')+'</div>'+(S.done[6]?'<div class="c seal"><h2>Certyfikat</h2>Chińska Katorga · HSK 1<br>25–31.12.2026<br>'+S.xp+' XP · '+Object.keys(S.done).length+'/7 dni<br><b>Cesarski Smok</b></div>':'')+'<div class="c"><b>Osiągnięcia</b>'+ACH.map((a,i)=>'<div class="ach r'+i+' '+(a[2]()?'on':'')+'">'+a[0]+' '+a[1]+'</div>').join('')+'</div>');
  btns([0,1,2,3,4,5,6],start);
 }
 // pytania: każda błędna wraca na koniec kolejki (chyba że to egzamin)
@@ -1216,16 +1143,70 @@ document.getElementById('kb')?.click()};bar.append(t)})();</script>
 <script id="dtjs">(()=>{const st=()=>{try{return JSON.parse(localStorage.getItem('katorga_state_v1'))||{}}catch(_){return{}}};
 const dragon=(c,d)=>`<path d="M118 112C60 140 4 108 40 82S122 72 92 46 52 40 58 28" fill="none" stroke="${d}" stroke-width="27" stroke-linecap="round"/><path d="M118 112C60 140 4 108 40 82S122 72 92 46 52 40 58 28" fill="none" stroke="${c}" stroke-width="21" stroke-linecap="round"/><path d="M112 114C62 134 14 108 42 87S120 74 92 46" fill="none" stroke="#ffe9a8" stroke-width="6" stroke-dasharray="3 6"/><path d="M116 112l24-16-8 17 14 8z" fill="#ff5d6c"/><path d="M62 0 72-22 78 4M40 2 22-18 30 10" fill="none" stroke="#ffe9a8" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><path d="M76 8l24 0-16 10 18 10-24 4 8 14-22-8z" fill="#ff5d6c"/><ellipse cx="54" cy="22" rx="30" ry="24" fill="${c}" stroke="${d}" stroke-width="3"/><ellipse cx="32" cy="32" rx="20" ry="13" fill="${c}" stroke="${d}" stroke-width="3"/><circle cx="50" cy="14" r="7" fill="#fff"/><circle cx="48" cy="15" r="3.5" fill="#200"/><path d="M40 6l20-3" stroke="${d}" stroke-width="4"/><circle cx="20" cy="29" r="2.5" fill="${d}"/><path d="M18 37Q32 46 48 36" fill="none" stroke="${d}" stroke-width="2.5"/><path d="M16 28Q-8 20-16 40M24 40Q6 58-10 56" fill="none" stroke="#ffe9a8" stroke-width="2.5" stroke-linecap="round"/><circle class="pearl" cx="-2" cy="88" r="13" fill="#fff6c9" stroke="#ffc857" stroke-width="4"/>`;
 const C=[[0,'#e08a3c','#7a3d10'],[300,'#b9c6d8','#56647a'],[1000,'#ffc83d','#8a5a00'],[3000,'#a86bff','#46218a'],[5000,'#ff4d67','#7d0f23'],[12000,'#35c8ff','#0b4f86'],[25000,'#2fe09a','#06603f']];
-const T=[['Nowicjusz',()=>1,'na start'],['Uczeń smoka',s=>s.xp>=100,'100 XP'],['Łowca znaków',s=>s.w>=50,'50 słówek'],['Wytrwały',s=>s.k>=7,'7 dni serii'],['Mandaryn',s=>s.xp>=3000,'3000 XP'],['Mistrz HSK 1',s=>s.w>=300,'300 słówek'],['Katorżnik',s=>s.k>=100,'100 dni serii'],['Cesarz smoków',s=>s.xp>=18000,'18 000 XP']];
+const T=[['Nowicjusz',()=>1,'na start',0],['Świeżak z pędzelkiem',s=>s.xp>=100,'100 XP',0],['Młody kaligraf',s=>s.w>=10,'10 słówek',0],['Ranny ptaszek',s=>s.k>=3,'3 dni serii',0],['Herbaciany uczeń',s=>s.xp>=300,'300 XP',0],['Pierwsza kreska',s=>s.w>=1,'1 słówko',0],['Bambusowy adept',s=>s.xp>=500,'500 XP',0],['Pięć słoneczek',s=>s.k>=5,'5 dni serii',0],['Łowca znaków',s=>s.w>=50,'50 słówek',1],['Wytrwały',s=>s.k>=7,'7 dni serii',1],['Zbieracz zwojów',s=>s.xp>=800,'800 XP',1],['Pędzel mistrza',s=>s.w>=100,'100 słówek',1],['Strażnik lampionów',s=>s.k>=14,'14 dni serii',1],['Kupiec z Jedwabnego Szlaku',s=>s.xp>=1500,'1500 XP',1],['Kolekcjoner pieczęci',s=>s.w>=150,'150 słówek',1],['Trzy tygodnie mocy',s=>s.k>=21,'21 dni serii',1],['Mandaryn',s=>s.xp>=3000,'3000 XP',2],['Mistrz HSK 1',s=>s.w>=300,'300 słówek',2],['Wojownik pędzla',s=>s.xp>=5000,'5000 XP',2],['Żywy słownik',s=>s.w>=200,'200 słówek',2],['Niezłomny',s=>s.k>=30,'30 dni serii',2],['Tygrys z gór',s=>s.xp>=8000,'8000 XP',2],['Uczony z akademii',s=>s.w>=250,'250 słówek',2],['Strażnik świątyni',s=>s.k>=60,'60 dni serii',2],['Katorżnik',s=>s.k>=100,'100 dni serii',3],['Mędrzec Wielkiego Muru',s=>s.w>=500,'500 słówek',3],['Arcymistrz tonów',s=>s.xp>=12000,'12 000 XP',3],['Pół roku ognia',s=>s.k>=180,'180 dni serii',3],['Generał terakotowej armii',s=>s.xp>=15000,'15 000 XP',3],['Poeta dynastii Tang',s=>s.w>=400,'400 słówek',3],['Żelazna wola',s=>s.k>=270,'270 dni serii',3],['Legenda Katorgi',s=>s.xp>=18000,'18 000 XP',4],
+['Nie do zdarcia',s=>s.xp>=50000,'50 000 XP',4],['Wieczny płomień',s=>s.k>=365,'365 dni serii',4],['Tysiąc znaków',s=>s.w>=1000,'1000 słówek',4],['Absolut',s=>s.xp>=100000,'100 000 XP',4],['Dwa lata ognia',s=>s.k>=730,'730 dni serii',4],['Władca hanzi',s=>s.w>=2000,'2000 słówek',4],['🏮 Pierwszy krok',s=>s.ev.done[0],'misja 1 eventu',5],['📜 Trzy misje',s=>Object.keys(s.ev.done).length>=3,'3 misje',6],['💯 Bezbłędny test',s=>Object.values(s.ev.done).some(x=>x.ok===x.n),'test bez błędu',7],['⚔️ 1000 XP',s=>s.ev.xp>=1000,'1000 XP w evencie',8],['👑 Pieczęć Cesarza',s=>s.ev.done[6],'misja 7',9]];
+const RN=['⚪ Zwykłe','🔵 Rzadkie','🟣 Epickie','🟡 Legendarne','🔴 Mityczne'];
 function put(){const o=st(),s={xp:o.xp||0,k:o.streak||0,w:Object.keys(o.mastery||{}).length};
 const v=document.getElementById('dsvg');
-if(v&&!v.dataset.n&&s.xp>=100){const c=[...C].reverse().find(x=>s.xp>=x[0]);v.dataset.n=1;v.style.setProperty('--dc',c[1]);v.innerHTML='<g class="wob">'+dragon(c[1],c[2])+'</g>'}
+
 const seg=document.getElementById('seg');
 if(!seg||document.getElementById('titles')||document.querySelector('.tabs button.on')?.dataset.v!=='me')return;
-let cur='Nowicjusz';try{cur=localStorage.getItem('kat_title')||cur}catch(_){}
-const d=document.createElement('div');d.id='titles';d.innerHTML='<b>🏅 '+cur+'</b>';
-for(const [n,ok,need] of T){const b=document.createElement('button');b.type='button';const u=!!ok(s);b.textContent=u?n:'🔒 '+n+' ('+need+')';b.disabled=!u;if(n===cur)b.className='on';
-b.onclick=()=>{try{localStorage.setItem('kat_title',n)}catch(_){}d.querySelector('b').textContent='🏅 '+n;d.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))};d.append(b)}
+let cur='Nowicjusz';try{cur=localStorage.getItem('kat_title')||cur;cur=({'Uczeń smoka':'Świeżak z pędzelkiem','Cesarz smoków':'Legenda Katorgi','👑 Imperial Dragon':'👑 Pieczęć Cesarza','Jadeitowy wojownik':'Wojownik pędzla','Pan burzy':'Arcymistrz tonów','Zbieracz pereł':'Zbieracz zwojów','Władca niebios':'Nie do zdarcia','Syn Niebios':'Absolut'})[cur]||cur}catch(_){}
+try{const e=JSON.parse(localStorage.getItem('katorga_speedrun_2026'))||{};s.ev={xp:e.xp||0,done:e.done||{}}}catch(_){s.ev={xp:0,done:{}}}
+const rc=n=>(T.find(t=>t[0]===n)||T[0])[3];
+const d=document.createElement('div');d.id='titles';d.innerHTML='<b class="tt r'+rc(cur)+'">'+cur+'</b>';
+let last;for(const [n,ok,need,r] of T){const g=Math.min(r,5);if(g!==last){last=g;const h=document.createElement('small');h.textContent=g<5?RN[g]:'✨ Eventowe';d.append(h)}
+const b=document.createElement('button');b.type='button';const u=!!ok(s);b.textContent=u?n:'🔒 '+n+' ('+need+')';b.disabled=!u;b.className='tt r'+r+(n===cur?' on':'');
+b.onclick=()=>{try{localStorage.setItem('kat_title',n)}catch(_){}const h=d.querySelector('b');h.textContent=n;h.className='tt r'+r;d.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))};d.append(b)}
 seg.after(d)}
 let t;new MutationObserver(()=>{clearTimeout(t);t=setTimeout(put,80)}).observe(document.getElementById('app'),{childList:true,subtree:true})})();</script>
+<style>
+#titles button.tt.r0,#titles b.tt.r0{background:linear-gradient(110deg,#8d93a8,#b9bfd0);color:#fff;text-shadow:0 1px 3px #000a}
+#titles button.tt.r1,#titles b.tt.r1{background:linear-gradient(110deg,#2563eb,#38bdf8);color:#fff;text-shadow:0 1px 3px #000a}
+#titles button.tt.r2,#titles b.tt.r2{background:linear-gradient(110deg,#7c3aed,#c084fc);color:#fff;text-shadow:0 1px 3px #000a}
+#titles button.tt.r3,#titles b.tt.r3{background:linear-gradient(110deg,#d97706,#fde047);color:#fff;text-shadow:0 1px 3px #000a}
+#titles button.tt.r4,#titles b.tt.r4{background:linear-gradient(110deg,#be123c,#f472b6);color:#fff;text-shadow:0 1px 3px #000a}
+#titles button.tt.r5,#titles b.tt.r5{background:linear-gradient(110deg,#dc2626,#fb923c);color:#fff;text-shadow:0 1px 3px #000a}
+#titles button.tt.r6,#titles b.tt.r6{background:linear-gradient(110deg,#0f766e,#5eead4);color:#fff;text-shadow:0 1px 3px #000a}
+#titles button.tt.r7,#titles b.tt.r7{background:linear-gradient(110deg,#db2777,#22d3ee);color:#fff;text-shadow:0 1px 3px #000a}
+#titles button.tt.r8,#titles b.tt.r8{background:linear-gradient(110deg,#475569,#93c5fd);color:#fff;text-shadow:0 1px 3px #000a}
+#titles button.tt.r9,#titles b.tt.r9{background:linear-gradient(110deg,#b91c1c,#facc15,#b91c1c);color:#fff;text-shadow:0 1px 3px #000a}
+#titles small{display:block;margin:12px 0 4px;font-weight:800}#titles b.tt{border-radius:14px;padding:10px}#titles button.tt.on{outline:3px solid #fff}#titles .r9{background-size:220% 100%!important;animation:imp 3s linear infinite}@keyframes imp{to{background-position:220% 0}}
+.ach.r0.on{background:linear-gradient(110deg,#dc2626,#fb923c)!important;color:#fff!important;text-shadow:0 1px 3px #000a;border:2px solid #fff8!important;border-radius:14px;padding:10px 12px;margin:6px 0;font-weight:800}
+.ach.r1.on{background:linear-gradient(110deg,#0f766e,#5eead4)!important;color:#fff!important;text-shadow:0 1px 3px #000a;border:2px solid #fff8!important;border-radius:14px;padding:10px 12px;margin:6px 0;font-weight:800}
+.ach.r2.on{background:linear-gradient(110deg,#db2777,#22d3ee)!important;color:#fff!important;text-shadow:0 1px 3px #000a;border:2px solid #fff8!important;border-radius:14px;padding:10px 12px;margin:6px 0;font-weight:800}
+.ach.r3.on{background:linear-gradient(110deg,#475569,#93c5fd)!important;color:#fff!important;text-shadow:0 1px 3px #000a;border:2px solid #fff8!important;border-radius:14px;padding:10px 12px;margin:6px 0;font-weight:800}
+.ach.r4.on{background:linear-gradient(110deg,#b91c1c,#facc15,#b91c1c)!important;color:#fff!important;text-shadow:0 1px 3px #000a;border:2px solid #fff8!important;border-radius:14px;padding:10px 12px;margin:6px 0;font-weight:800}
+</style>
+<style>#lf{max-width:520px;margin:8px auto;padding:10px 12px;border-radius:18px;background:#14102acc;border:1px solid #fff3;color:#fff;font:600 13px system-ui;display:flex;gap:10px;align-items:center}
+#lf img{width:48px;height:48px;border-radius:10px}#lf .t{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}#lf a,#lf button{color:#ffd978;background:none;border:0;font:700 13px system-ui;text-decoration:none;cursor:pointer}
+#lf input{width:100%;margin:3px 0;padding:8px;border-radius:10px;border:1px solid #fff4;background:#0006;color:#fff}</style>
+<script>(()=>{const app=document.getElementById('app');if(!app)return;const box=document.createElement('div');box.id='lf';app.before(box);
+const K='kat_listenbrainz',get=()=>{try{return localStorage.getItem(K)||''}catch(_){return ''}};
+const h=x=>String(x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let form=false,busy=false;
+const off=m=>{box.innerHTML=`<div class="t">🎧 ${m}</div><button type="button">⚙️ Ustaw</button>`;box.querySelector('button').onclick=setup;};
+function setup(){form=true;box.innerHTML='<div style="flex:1"><input placeholder="Nazwa użytkownika ListenBrainz"><button type="button">💾 Zapisz</button> <button type="button">Anuluj</button></div>';
+const u=box.querySelector('input'),[ok,no]=box.querySelectorAll('button');u.value=get();
+ok.onclick=()=>{try{localStorage.setItem(K,u.value.trim())}catch(_){}form=false;box.textContent='🎧 Sprawdzam…';load();};
+no.onclick=()=>{form=false;load();};}
+async function load(){if(form||busy||document.hidden)return;const u=get();if(!u)return off('Czego słuchasz? Połącz ListenBrainz');busy=true;
+try{const base='https://api.listenbrainz.org/1/user/'+encodeURIComponent(u),ask=async x=>{const r=await fetch(base+x,{cache:'no-store'});if(!r.ok)throw r.status;return (await r.json()).payload.listens[0]};
+let t=await ask('/playing-now');const now=!!t;if(!t)t=await ask('/listens?count=1');
+if(form)return;if(!t)return off('Jeszcze nic nie słuchane');
+const m=t.track_metadata,n=m.track_name,a=m.artist_name,id=(m.mbid_mapping&&m.mbid_mapping.caa_release_mbid)||(m.additional_info&&m.additional_info.release_mbid)||'';
+box.innerHTML=(/^[0-9a-f-]{36}$/.test(id)?`<img alt="" src="https://coverartarchive.org/release/${id}/front-250" onerror="this.remove()">`:'')+`<div class="t"><small>${now?'▶ Teraz słuchasz':'Ostatnio słuchane'}</small><br>${h(n)}<br><small>${h(a)}</small></div>`+(/[\u4e00-\u9fff]/.test(n+a)?`<a target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent(a+' '+n+' 歌词 pinyin')}">📖 Tekst</a>`:'')+'<button type="button">⚙️</button>';
+box.querySelector('button').onclick=setup;}catch(e){if(!form)off(e===404?'ListenBrainz: sprawdź nazwę':'Brak połączenia z ListenBrainz')}finally{busy=false}}
+load();setInterval(load,20000);document.addEventListener('visibilitychange',load);})();</script>
+<style>#inf{position:fixed;inset:0 0 70px;z-index:40;overflow:auto;padding:16px;background:radial-gradient(circle at 15% 10%,#8a3f9e,transparent 45%),#10163a;color:#fff;font:500 14px system-ui}
+#inf>div{max-width:520px;margin:0 auto}#inf article{border:1px solid #fff3;background:#ffffff14;border-radius:18px;padding:14px;margin:10px 0}#inf h3{margin:0 0 6px}#inf small{color:#ffd978}</style>
+<script>(()=>{const bar=document.querySelector('.tabs>div');if(!bar)return;
+const DEF=[{ikona:'🐉',tytul:'Event: Imperial Speedrun HSK 1',tekst:'Przejdź misje w zakładce Eventy i zdobądź 5 eventowych tytułów, w tym 👑 Pieczęć Cesarza.'}];
+const h=x=>String(x??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const b=document.createElement('button');b.type='button';b.innerHTML='<span>📰</span>Info';bar.append(b);
+const close=()=>{document.getElementById('inf')?.remove();b.classList.remove('on')};
+bar.addEventListener('click',e=>{if(e.target.closest('button')!==b)close()},true);
+b.onclick=async()=>{close();const was=bar.querySelector('button.on');if(was){was.classList.remove('on');bar.addEventListener('click',e=>{const t=e.target.closest('button');if(t!==b&&!bar.querySelector('button.on'))was.classList.add('on')},{once:true})}b.classList.add('on');const el=document.createElement('div');el.id='inf';document.body.append(el);
+const draw=l=>el.innerHTML='<div><h2>📰 Info</h2>'+l.map(n=>`<article><h3>${h(n.ikona)} ${h(n.tytul)}</h3>${n.data?`<small>${h(n.data)}</small><br>`:''}${h(n.tekst)}</article>`).join('')+'</div>';
+draw(DEF);try{const l=await (await fetch('info.json?t='+Date.now(),{cache:'no-store'})).json();if(Array.isArray(l)&&l.length&&el.isConnected)draw(l)}catch(_){}};})();</script>
 </body></html>
