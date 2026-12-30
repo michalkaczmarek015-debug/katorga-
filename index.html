@@ -676,7 +676,7 @@ $('#main').innerHTML=back("mockIntro()",'Test próbny')+`<h2 style="text-align:c
 `<button class="btn" onclick="mockStart()">🔁 Powtórz test</button><button class="btn g" onclick="go('prac')">Wróć</button>`;sess=null;window.scrollTo(0,0);M=null;}
 
 /* ===== WERSJA, NOWOŚCI, ZGŁOSZENIA ===== */
-const APP_VERSION='11.5';
+const APP_VERSION='11.6';
 const NEWS0=[{d:'2026-12-24',t:'Wersja 6.0 🏆',x:'WIELKA NOWOŚĆ:\n• liga znajomych\n• dodawanie znajomych kodem\n• kalendarz nauki'},{d:'2026-12-24',t:'Wersja 5.0 🚀',x:'WIELKA NOWOŚĆ:\n• początek HSK 2\n• fiszki, słuchanie, pisanie i kreski'},{d:'2026-12-24',t:'Wersja 4.0 🎉',x:'WIELKA NOWOŚĆ:\n• gra Smoczy deszcz\n• tryb spokojny i szybki\n• rekord i XP'},{d:'2026-12-24',t:'Wersja 3.9',x:'NOWE:\n• ćwiczenie słuchu'},{d:'2026-12-24',t:'Wersja 3.8',x:'NOWE:\n• ikona na ekranie telefonu\n• przypomnienie w kalendarzu\n• moje podsumowanie'},{d:'2026-12-24',t:'Wersja 3.7',x:'USUNIĘTE:\n• podgląd smoków'},{d:'2026-12-24',t:'Wersja 3.6',x:'NAPRAWIONE:\n• przycisk Sprawdź ponownie na przerwie\n• po 10 karmieniach smok jest najedzony'},{d:'2026-12-24',t:'Wersja 3.5',x:'NOWE:\n• smok z jajka\n• karmienie smoka znakami\n• smok mruga, skacze i śpi'},{d:'2026-12-24',t:'Wersja 3.4',x:'NOWE:\n• nowy chiński smok w zakładce Smok'},{d:'2026-12-24',t:'Wersja 3.3',x:'POPRAWIONE:\n• nowy rysunek smoka na przerwie'},{d:'2026-12-24',t:'Wersja 3.2',x:'NOWE:\n• nowa animacja przerwy technicznej'},{d:'2026-12-24',t:'Wersja 3.1',x:'NAPRAWIONE:\n• więcej angielskich napisów w wersji angielskiej'},{d:'2026-12-23',t:'Wersja 3.0',x:'DODANE:\n• przedmiot serii dla każdej rangi (od czekolady)\n• niższe progi rang\n• przycisk aktualizacji\n• ekran przerwy technicznej\n• poprawione pisanie z pamięci\n\nUSUNIĘTE:\n• tapety w tle\n• ogień przy serii'},{d:'2026-12-21',t:'Logowanie przez Google',x:'W Profilu możesz zalogować się kontem Google. Twój postęp zapisuje się na koncie i jest na każdym urządzeniu.'},{d:'2026-12-20',t:'Test próbny HSK 1',x:'40 pytań, 200 punktów, zdany od 120. Znajdziesz go w zakładce Ćwicz.'},{d:'2026-12-20',t:'Karaoke w piosenkach',x:'Tekst podświetla się z muzyką. Zsynchronizujesz piosenkę w jednym przejściu.'},{d:'2026-12-20',t:'Słownik i gramatyka',x:'Słownik, 14 zasad gramatyki z mini-testami, pinyin i tony, liczby i klasyfikatory.'},{d:'2026-12-19',t:'Lekcje 第X课 i test legendarny',x:'Każdy dział ma lekcje, a na końcu test legendarny z mówieniem, pismem i oceną.'}];
 let NEWS=null;
 const newsId=()=>{const a=NEWS||NEWS0;return a[0].d+'|'+a[0].t;};
@@ -791,14 +791,14 @@ q('#kx').onclick=()=>o.remove();o.querySelectorAll('[data-j]').forEach(x=>x.oncl
 startWrite=startMem=function(l0){const l=shuf(l0||pool()).slice(0,8);if(!l.length)return;sess={k:0,list:l,i:0,c:0};wr();};
 wr=function(){const w=sess.list[sess.i];if(!w)return done('quiz');seen(w[0]);sess.w=w;
 $('#main').innerHTML=`<small>${sess.i+1} / ${sess.list.length} · ✔ ${sess.c}</small><div class="card" style="text-align:center"><b style="font-size:26px">${tc(w[1])}</b><br><small>${w[2]}</small></div><div id="wbox"><input id="wi" class="inp" placeholder="1. Wpisz po chińsku" autocomplete="off" autocapitalize="off"><button class="btn" onclick="wrC()">Sprawdź</button></div>`;};
-wrC=function(){const w=sess.w;sess.typed=$('#wi').value.trim()===w[0];sess.chars=[...w[0]].filter(c=>HZ[c]);sess.j=0;sess.bad=0;wrD();};
+wrC=function(){const w=sess.w;sess.typed=$('#wi').value.trim()===w[0];sess.chars=[...w[0]].filter(c=>HZ[c]);sess.j=0;sess.miss=0;wrD();};
 function wrD(){const box=$('#wbox'),w=sess.w,c=sess.chars[sess.j];if(!box||sess.w!==w)return;if(!c)return wrEnd(true);
 box.innerHTML=`<p style="text-align:center">${sess.typed?'✅ Dobrze wpisane':'❌ Poprawnie: <b style="font-size:24px">'+w[0]+'</b>'}<br>2. Narysuj znak ${sess.j+1} z ${sess.chars.length}</p><div id="wd" style="width:280px;height:280px;margin:0 auto;background:#fff;border-radius:18px;touch-action:none"></div><button class="btn g" id="wn">Nie pamiętam (pomiń)</button>`;
 const hw=HanziWriter.create($('#wd'),c,{width:280,height:280,padding:10,showCharacter:false,showOutline:false,strokeColor:'#222',drawingColor:'#8b6bff',drawingWidth:18,charDataLoader:x=>HZ[x]});
 const next=()=>{if($('#wbox')!==box)return;sess.j++;wrD();};
-$('#wn').onclick=()=>{sess.bad+=99;hw.cancelQuiz();next();};
-hw.quiz({showHintAfterMisses:2,onComplete:r=>{sess.bad+=r.totalMistakes;setTimeout(next,700);}});}
-function wrEnd(){const w=sess.w,ok=sess.typed&&sess.bad<=2*sess.chars.length;if(ok)sess.c++;setM(w[0],ok);award(ok?5:0);toast(ok?'✅ Świetnie!':'🔁 Poćwicz jeszcze: '+w[0]);sess.i++;sess.w=null;wr();}
+$('#wn').onclick=()=>{sess.miss+=99;hw.cancelQuiz();next();};
+hw.quiz({showHintAfterMisses:2,onComplete:r=>{sess.miss+=r.totalMistakes;setTimeout(next,700);}});}
+function wrEnd(){const w=sess.w,ok=sess.typed&&sess.miss<=2*sess.chars.length;if(ok)sess.c++;setM(w[0],ok);award(ok?5:0);toast(ok?'✅ Świetnie!':'🔁 Poćwicz jeszcze: '+w[0]);sess.i++;sess.w=null;wr();}
 const go0=go;go=function(v,keep){go0(v,keep);if(v!=='me'&&v!=='panel')return;
 const m=$('#main'),A=document.createElement('div'),B=document.createElement('div');vMe(A);vPanel(B);
 const me=[...A.children],pn=[...B.children],av=pn.find(e=>e.querySelector('#pn'));
