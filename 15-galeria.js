@@ -1,0 +1,7 @@
+(()=>{let T;const paint=()=>{const m=document.getElementById('main'),h=m&&m.querySelector('.card h2');if(!h||!h.textContent.startsWith('🐲')||!m.querySelector('[onclick="feed()"]'))return;
+let n=0;RANGI_XP.forEach((r,i)=>{if((state.xp||0)>=r.xp)n=i});const col=i=>SK[i%SK.length][0];if(h.dataset.rk!==String(n)){h.dataset.rk=n;h.parentElement.style.boxShadow='0 0 0 3px '+col(n)+',0 0 26px '+col(n)}
+if(m.querySelector('#rkl')||!window.katRankSvg)return;const d=document.createElement('div');d.id='rkl';
+const nm=r=>r.label.slice(r.label.indexOf(' ')+1),sel=()=>{try{return JSON.parse(localStorage.getItem('kat_cdragon'))}catch(e){return null}};
+const draw=()=>{const s=sel();d.innerHTML='<h2>Galeria smoków · '+(n+1)+' / '+RANGI_XP.length+'</h2><p>Kliknij smoka, żeby dać go na kartę bitewną.</p><div class="gg">'+RANGI_XP.map((r,i)=>`<div class="gc${i>n?' no':''}${r.xp===s&&i<=n?' on':''}" data-g="${i}" style="--rk:${col(i)}">${window.katRankSvg(i)}<b>${i>n?'???':nm(r)}</b><small>${r.xp===s&&i<=n?'Na karcie':r.xp.toLocaleString('pl-PL')+' XP'}</small></div>`).join('')+'</div>'};
+draw();d.onclick=e=>{const c=e.target.closest('[data-g]');if(!c||+c.dataset.g>n)return;try{localStorage.setItem('kat_cdragon',JSON.stringify(RANGI_XP[+c.dataset.g].xp))}catch(x){}draw()};m.append(d)};
+new MutationObserver(()=>{clearTimeout(T);T=setTimeout(paint,120)}).observe(document.body,{childList:true,subtree:true})})();
