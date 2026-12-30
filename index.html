@@ -452,11 +452,7 @@ function epStart(u,e){const w=epList(u)[e];const set=new Set(CHUNKS.slice(0,u+1)
 EP={u,e,s:-1,bad:0,c:0,t:0,x0:state.xp,t0:Date.now(),g0:goalCount(),st:[
 {n:'🃏 Fiszki',ok:()=>1,run:()=>startFlash(w)},
 {n:'⚡ Quiz',ok:()=>w.length>=4,run:()=>startQuiz(w)},
-{n:'✍️ Pisanie',ok:()=>1,run:()=>startWrite(w)},
-{n:'🖌️ Pismo odręczne',ok:()=>w.some(x=>x[0].length===1),run:()=>startHw(w)},
-{n:'🧠 Z pamięci',ok:()=>hanz(w).length>0,run:()=>startMem(w)},
-{n:'🎤 Wymowa',ok:()=>1,run:()=>startSpk(w)},
-{n:'🧩 Zdania',ok:()=>zd.length>0,run:()=>startSent(zd)}]};epNext();}
+{n:'✍️ Pisanie',ok:()=>1,run:()=>startWrite(w)},]};epNext();}
 function epNext(bad){if(!EP)return;if(bad)EP.bad=1;for(;;){EP.s++;if(EP.s>=EP.st.length)return epEnd();const st=EP.st[EP.s];if(st.ok()){epBar();toast('Etap '+(EP.s+1)+'/'+EP.st.length+': '+st.n);return st.run();}}}
 function epEnd(){const E=EP,{u,e,bad}=E;EP=null;sess=null;epBar();let h;
 if(!bad){state.eps=state.eps||{};state.eps[u+'-'+e]=1;saveState();addXp(30);registerDayDone();bigAnim('🎉','第'+num(e+1)+'课 ✓');
@@ -680,7 +676,7 @@ $('#main').innerHTML=back("mockIntro()",'Test próbny')+`<h2 style="text-align:c
 `<button class="btn" onclick="mockStart()">🔁 Powtórz test</button><button class="btn g" onclick="go('prac')">Wróć</button>`;sess=null;window.scrollTo(0,0);M=null;}
 
 /* ===== WERSJA, NOWOŚCI, ZGŁOSZENIA ===== */
-const APP_VERSION='11.1';
+const APP_VERSION='11.5';
 const NEWS0=[{d:'2026-12-24',t:'Wersja 6.0 🏆',x:'WIELKA NOWOŚĆ:\n• liga znajomych\n• dodawanie znajomych kodem\n• kalendarz nauki'},{d:'2026-12-24',t:'Wersja 5.0 🚀',x:'WIELKA NOWOŚĆ:\n• początek HSK 2\n• fiszki, słuchanie, pisanie i kreski'},{d:'2026-12-24',t:'Wersja 4.0 🎉',x:'WIELKA NOWOŚĆ:\n• gra Smoczy deszcz\n• tryb spokojny i szybki\n• rekord i XP'},{d:'2026-12-24',t:'Wersja 3.9',x:'NOWE:\n• ćwiczenie słuchu'},{d:'2026-12-24',t:'Wersja 3.8',x:'NOWE:\n• ikona na ekranie telefonu\n• przypomnienie w kalendarzu\n• moje podsumowanie'},{d:'2026-12-24',t:'Wersja 3.7',x:'USUNIĘTE:\n• podgląd smoków'},{d:'2026-12-24',t:'Wersja 3.6',x:'NAPRAWIONE:\n• przycisk Sprawdź ponownie na przerwie\n• po 10 karmieniach smok jest najedzony'},{d:'2026-12-24',t:'Wersja 3.5',x:'NOWE:\n• smok z jajka\n• karmienie smoka znakami\n• smok mruga, skacze i śpi'},{d:'2026-12-24',t:'Wersja 3.4',x:'NOWE:\n• nowy chiński smok w zakładce Smok'},{d:'2026-12-24',t:'Wersja 3.3',x:'POPRAWIONE:\n• nowy rysunek smoka na przerwie'},{d:'2026-12-24',t:'Wersja 3.2',x:'NOWE:\n• nowa animacja przerwy technicznej'},{d:'2026-12-24',t:'Wersja 3.1',x:'NAPRAWIONE:\n• więcej angielskich napisów w wersji angielskiej'},{d:'2026-12-23',t:'Wersja 3.0',x:'DODANE:\n• przedmiot serii dla każdej rangi (od czekolady)\n• niższe progi rang\n• przycisk aktualizacji\n• ekran przerwy technicznej\n• poprawione pisanie z pamięci\n\nUSUNIĘTE:\n• tapety w tle\n• ogień przy serii'},{d:'2026-12-21',t:'Logowanie przez Google',x:'W Profilu możesz zalogować się kontem Google. Twój postęp zapisuje się na koncie i jest na każdym urządzeniu.'},{d:'2026-12-20',t:'Test próbny HSK 1',x:'40 pytań, 200 punktów, zdany od 120. Znajdziesz go w zakładce Ćwicz.'},{d:'2026-12-20',t:'Karaoke w piosenkach',x:'Tekst podświetla się z muzyką. Zsynchronizujesz piosenkę w jednym przejściu.'},{d:'2026-12-20',t:'Słownik i gramatyka',x:'Słownik, 14 zasad gramatyki z mini-testami, pinyin i tony, liczby i klasyfikatory.'},{d:'2026-12-19',t:'Lekcje 第X课 i test legendarny',x:'Każdy dział ma lekcje, a na końcu test legendarny z mówieniem, pismem i oceną.'}];
 let NEWS=null;
 const newsId=()=>{const a=NEWS||NEWS0;return a[0].d+'|'+a[0].t;};
@@ -1147,6 +1143,8 @@ const en=()=>/Map\b/.test(bar.textContent)&&!/Mapa/.test(bar.textContent);
 const label=()=>{const h='<span>🎉</span>'+(en()?'Events':'Eventy');if(t.innerHTML!==h)t.innerHTML=h};
 function open(){const e=en();p.innerHTML='<div><h2>'+(e?'Events':'Eventy')+'</h2><button class="ev" type="button">🐉 '+(e?'Imperial Speedrun HSK 1':'Imperialny Speedrun HSK 1')+'<small>25–31.12. '+(e?'Tap to play':'Kliknij, aby zagrać')+'</small></button></div>';
 p.querySelector('.ev').onclick=()=>document.getElementById('srb')?.click();p.style.display='block';
+const ny=document.getElementById('nyb');if(ny){const d=Date.now(),from=new Date(2026,11,31),h=Math.max(0,Math.ceil((from-d)/36e5)),n=document.createElement('button');n.type='button';n.className='ev';
+n.innerHTML='🎆 '+(e?'New Year 2027':'Nowy Rok 2027')+'<small>31.12–7.01. '+(d<from?(e?'Starts in ':'Start za ')+(h>=24?Math.floor(h/24)+(e?' d ':' dni '):'')+h%24+(e?' h':' godz.'):(e?'Tap to play':'Kliknij, aby zagrać'))+'</small>';n.onclick=()=>ny.click();p.querySelector('.ev').before(n)}
 bar.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===t))}
 t.onclick=open;label();bar.append(t);
 bar.addEventListener('click',e=>{const b=e.target.closest('button');if(b&&b!==t){p.style.display='none';t.classList.remove('on');b.classList.add('on')}},true);
@@ -1256,7 +1254,7 @@ b.onclick=async()=>{close();const was=bar.querySelector('button.on');if(was){was
 const draw=l=>el.innerHTML='<div><h2>📰 Info</h2>'+l.map(n=>`<article><h3>${h(n.ikona)} ${h(n.tytul)}</h3>${n.data?`<small>${h(n.data)}</small><br>`:''}${h(n.tekst)}</article>`).join('')+'</div>';
 draw(DEF);try{const l=await (await fetch('info.json?t='+Date.now(),{cache:'no-store'})).json();if(Array.isArray(l)&&l.length&&el.isConnected)draw(l)}catch(_){}};})();</script>
 <script>(()=>{try{if(!LANG())return}catch(_){return}
-const D=`Ukryj muzykę=Hide music;Pokaż muzykę=Show music;Czego słuchasz? Połącz=What are you playing? Connect;Ustaw=Set up;Teraz słuchasz=Now playing;Ostatnio słuchane=Last played;Jeszcze nic nie słuchane=Nothing played yet;Brak połączenia z=Cannot reach;sprawdź nazwę=check the username;Sprawdzam=Checking;Nazwa użytkownika=Username on;Zapisz=Save;Zmień tytuł=Change title;Twój tytuł=Your title;Anuluj=Cancel;Tekst=Lyrics;
+const D=`Ukryj muzykę=Hide music;Pokaż muzykę=Show music;Czego słuchasz? Połącz=What are you playing? Connect;Ustaw=Set up;Teraz słuchasz=Now playing;Ostatnio słuchane=Last played;Jeszcze nic nie słuchane=Nothing played yet;Brak połączenia z=Cannot reach;sprawdź nazwę=check the username;Sprawdzam=Checking;Nazwa użytkownika=Username on;Zapisz=Save;najpierw poprzednia=finish the previous one;ukończ wszystkie lekcje=finish all lessons;ukończona=completed;Zmień tytuł=Change title;Twój tytuł=Your title;Anuluj=Cancel;Tekst=Lyrics;
 Pisanie: wpisz i narysuj=Writing: type and draw;1. Wpisz po chińsku=1. Type it in Chinese;Sprawdź=Check;Dobrze wpisane=Typed correctly;Poprawnie:=Correct:;Narysuj znak=Draw character;Nie pamiętam (pomiń)=I forgot (skip);Świetnie!=Great!;Poćwicz jeszcze:=Practise more:;
 USTAWIENIA=SETTINGS;Ustawienia=Settings;Dźwięki=Sounds;Kolorowe tony=Coloured tones;Smocze karty=Dragon cards;Zarób monety=Earn coins;monet=coins;Otwórz=Open;Szanse=Odds;
 Nowicjusz=Novice;Świeżak z pędzelkiem=Brush rookie;Młody kaligraf=Young calligrapher;Ranny ptaszek=Early bird;Herbaciany uczeń=Tea student;Pierwsza kreska=First stroke;Bambusowy adept=Bamboo adept;Pięć słoneczek=Five suns;Łowca znaków=Character hunter;Wytrwały=Persistent;Zbieracz zwojów=Scroll collector;Pędzel mistrza=Master's brush;Strażnik lampionów=Lantern keeper;Kupiec z Jedwabnego Szlaku=Silk Road merchant;Kolekcjoner pieczęci=Seal collector;Trzy tygodnie mocy=Three weeks of power;Mandaryn=Mandarin;Mistrz HSK 1=HSK 1 master;Wojownik pędzla=Brush warrior;Żywy słownik=Living dictionary;Niezłomny=Unbroken;Tygrys z gór=Mountain tiger;Uczony z akademii=Academy scholar;Strażnik świątyni=Temple guardian;Katorżnik=Hard labourer;Mędrzec Wielkiego Muru=Sage of the Great Wall;Arcymistrz tonów=Tone grandmaster;Pół roku ognia=Half a year of fire;Generał terakotowej armii=Terracotta general;Poeta dynastii Tang=Tang poet;Żelazna wola=Iron will;Legenda Katorgi=Katorga legend;Nie do zdarcia=Indestructible;Wieczny płomień=Eternal flame;Tysiąc znaków=Thousand characters;Absolut=The Absolute;Dwa lata ognia=Two years of fire;Władca hanzi=Lord of hanzi;Pierwszy krok=First step;Trzy misje=Three missions;Bezbłędny test=Flawless test;Pieczęć Cesarza=Emperor's Seal;
@@ -1447,4 +1445,19 @@ b.onclick=()=>show(!m.classList.contains('on'));app.before(b,m);
 ['nyb','zd','k4','lfs'].forEach(id=>{const e=document.getElementById(id);if(e)m.append(e)});
 m.addEventListener('click',e=>{if(e.target.closest('button'))show(false)})})();
 </script>
+<style>.card.ep{padding:10px 14px!important;min-height:0!important;margin:7px 0!important}.card.ep .epn{font-size:20px!important}.card.ep small{display:block;max-width:230px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.card.ep.hid,.card.wrdh{display:none!important}.lmore{display:block;width:100%;margin:6px 0 10px;padding:10px;border-radius:14px;border:1px solid #fff4;background:#ffffff14;color:#fff;font:700 14px system-ui;cursor:pointer}</style>
+<script>(()=>{const paint=()=>{const m=document.getElementById('main');if(!m)return;const eps=[...m.querySelectorAll('.card.ep')];if(!eps.length||m.querySelector('.lmore'))return;
+let en=false;try{en=LANG()}catch(e){}
+const les=eps.filter(c=>c.querySelector('.epn')&&/课/.test(c.querySelector('.epn').textContent)),hid=les.filter(c=>c.classList.contains('lk')).slice(1);
+if(hid.length){hid.forEach(c=>c.classList.add('hid'));const b=document.createElement('button');b.type='button';b.className='lmore';b.textContent=(en?'Show more lessons':'Pokaż kolejne lekcje')+' ('+hid.length+')';b.onclick=()=>{hid.forEach(c=>c.classList.remove('hid'));b.style.display='none'};hid[0].before(b)}
+const w=[...m.querySelectorAll('.card')].find(c=>!c.classList.contains('ep')&&c.querySelectorAll('.row').length>3);
+if(w){w.classList.add('wrdh');const n=w.querySelectorAll('.row').length,b=document.createElement('button');b.type='button';b.className='lmore';const lab=()=>b.textContent=(w.classList.contains('wrdh')?(en?'Show words':'Pokaż słówka'):(en?'Hide words':'Ukryj słówka'))+' ('+n+')';lab();b.onclick=()=>{w.classList.toggle('wrdh');lab()};w.before(b)}};
+new MutationObserver(paint).observe(document.body,{childList:true,subtree:true})})();</script>
+<style>#rvd{display:block;width:100%;margin:8px 0 12px;padding:18px;border-radius:20px;border:2px solid #ffd84a;background:linear-gradient(120deg,#ffb02e,#ff6a1f);color:#2a1200;font:900 18px system-ui;box-shadow:0 0 22px #ffb02e88;cursor:pointer}#rvd:disabled{background:#ffffff14;border-color:#fff3;color:#fff;box-shadow:none;cursor:default}#rvd small{display:block;font-weight:700;font-size:13px}</style>
+<script>(()=>{let T;const paint=()=>{const m=document.getElementById('main');if(!m)return;const h=[...m.querySelectorAll('h2,h3')].find(e=>/Mapa nauki|Learning map/i.test(e.textContent));let b=document.getElementById('rvd');if(!h){b&&b.remove();return}
+let n=0,en=false;try{n=dueList().length;en=LANG()}catch(e){return}
+if(!b){b=document.createElement('button');b.id='rvd';b.type='button';b.onclick=()=>startReview();h.before(b)}
+const k=n+'|'+en;if(b.dataset.k===k)return;b.dataset.k=k;b.disabled=!n;const c=Math.min(n,15);
+b.innerHTML=n?`🧠 ${en?'Review today':'Powtórka na dziś'}<small>${c} ${en?'words':'słówek do powtórzenia'}</small>`:`✅ ${en?'Nothing to review today':'Na dziś nie ma powtórek'}<small>${en?'Finish a lesson to add words':'Zrób lekcję, żeby dodać słówka'}</small>`};
+new MutationObserver(()=>{clearTimeout(T);T=setTimeout(paint,80)}).observe(document.body,{childList:true,subtree:true});paint()})();</script>
 </body></html>
