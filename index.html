@@ -333,7 +333,9 @@ function award(n){if(sess&&sess.bad)return;state.act=state.act||{};const _d=toda
 function touch(){const d=todayStr();if(!state.daily||state.daily.date!==d)state.daily={date:d,seen:[]};}
 function seen(h){touch();if(!state.daily.seen.includes(h)){state.daily.seen.push(h);saveState();goalBar();}}
 function hdr(){const lv=state.level,base=(lv-1)*500,pc=Math.min(100,Math.max(0,(state.xp-base)/500*100));
-$('#hd').innerHTML=`<span class="lgo">${logoHtml(30)}<span class="logo">Katorga</span></span><span class="pill">${SI(18)} ${state.streak}</span><span class="pill">⭐ <span id="xpv">${state.xp}</span></span><span class="pill">Lv ${lv}</span>`;}
+$('#hd').innerHTML=`<span class="lgo">${logoHtml(30)}<span class="logo">Katorga</span></span><span class="pill">${mileIcon()||SI(18)} ${state.streak}</span><span class="pill">⭐ <span id="xpv">${state.xp}</span></span><span class="pill">Lv ${lv}</span>`;}
+/* ogień w liczniku tylko w dniu kamienia milowego */
+function mileIcon(){const f=window.katFlame,n=Number(state.streak)||0;if(!f||!n)return'';const l=f.L.find(q=>q[0]===n);return l?f.flame(l).replace('class="fl"','class="fl mi"'):''}
 function renderStats(){hdr();if((view==='map'||view==='me'||view==='dragon')&&!sess&&!EP&&!REFV&&!document.getElementById('flowwrap'))go(view,true);}
 function renderChips(){}
 /* ---- anty-cheat: wyjście z karty >4 s w trakcie ćwiczenia = strike, 3 strike'i = brak XP ---- */
@@ -676,7 +678,7 @@ $('#main').innerHTML=back("mockIntro()",'Test próbny')+`<h2 style="text-align:c
 `<button class="btn" onclick="mockStart()">🔁 Powtórz test</button><button class="btn g" onclick="go('prac')">Wróć</button>`;sess=null;window.scrollTo(0,0);M=null;}
 
 /* ===== WERSJA, NOWOŚCI, ZGŁOSZENIA ===== */
-const APP_VERSION='11.6';
+const APP_VERSION='12.0';
 const NEWS0=[{d:'2026-12-24',t:'Wersja 6.0 🏆',x:'WIELKA NOWOŚĆ:\n• liga znajomych\n• dodawanie znajomych kodem\n• kalendarz nauki'},{d:'2026-12-24',t:'Wersja 5.0 🚀',x:'WIELKA NOWOŚĆ:\n• początek HSK 2\n• fiszki, słuchanie, pisanie i kreski'},{d:'2026-12-24',t:'Wersja 4.0 🎉',x:'WIELKA NOWOŚĆ:\n• gra Smoczy deszcz\n• tryb spokojny i szybki\n• rekord i XP'},{d:'2026-12-24',t:'Wersja 3.9',x:'NOWE:\n• ćwiczenie słuchu'},{d:'2026-12-24',t:'Wersja 3.8',x:'NOWE:\n• ikona na ekranie telefonu\n• przypomnienie w kalendarzu\n• moje podsumowanie'},{d:'2026-12-24',t:'Wersja 3.7',x:'USUNIĘTE:\n• podgląd smoków'},{d:'2026-12-24',t:'Wersja 3.6',x:'NAPRAWIONE:\n• przycisk Sprawdź ponownie na przerwie\n• po 10 karmieniach smok jest najedzony'},{d:'2026-12-24',t:'Wersja 3.5',x:'NOWE:\n• smok z jajka\n• karmienie smoka znakami\n• smok mruga, skacze i śpi'},{d:'2026-12-24',t:'Wersja 3.4',x:'NOWE:\n• nowy chiński smok w zakładce Smok'},{d:'2026-12-24',t:'Wersja 3.3',x:'POPRAWIONE:\n• nowy rysunek smoka na przerwie'},{d:'2026-12-24',t:'Wersja 3.2',x:'NOWE:\n• nowa animacja przerwy technicznej'},{d:'2026-12-24',t:'Wersja 3.1',x:'NAPRAWIONE:\n• więcej angielskich napisów w wersji angielskiej'},{d:'2026-12-23',t:'Wersja 3.0',x:'DODANE:\n• przedmiot serii dla każdej rangi (od czekolady)\n• niższe progi rang\n• przycisk aktualizacji\n• ekran przerwy technicznej\n• poprawione pisanie z pamięci\n\nUSUNIĘTE:\n• tapety w tle\n• ogień przy serii'},{d:'2026-12-21',t:'Logowanie przez Google',x:'W Profilu możesz zalogować się kontem Google. Twój postęp zapisuje się na koncie i jest na każdym urządzeniu.'},{d:'2026-12-20',t:'Test próbny HSK 1',x:'40 pytań, 200 punktów, zdany od 120. Znajdziesz go w zakładce Ćwicz.'},{d:'2026-12-20',t:'Karaoke w piosenkach',x:'Tekst podświetla się z muzyką. Zsynchronizujesz piosenkę w jednym przejściu.'},{d:'2026-12-20',t:'Słownik i gramatyka',x:'Słownik, 14 zasad gramatyki z mini-testami, pinyin i tony, liczby i klasyfikatory.'},{d:'2026-12-19',t:'Lekcje 第X课 i test legendarny',x:'Każdy dział ma lekcje, a na końcu test legendarny z mówieniem, pismem i oceną.'}];
 let NEWS=null;
 const newsId=()=>{const a=NEWS||NEWS0;return a[0].d+'|'+a[0].t;};
@@ -988,8 +990,9 @@ let rest=[];for(let n=1;n<=300;n++)if(!used.has(n))rest.push(n);
 piles.forEach(p=>{while(p.length<50)p.push(rest.shift())});piles.push(rest);
 const W=n=>({n,h:VOCAB[n-1][0],p:VOCAB[n-1][1].normalize('NFD').replace(/[\u0300\u0301\u0304\u030c]/g,'').normalize('NFC'),m:VOCAB[n-1][2]});
 const KEY='katorga_speedrun_2026';
-let S={xp:0,done:{}};try{S=JSON.parse(localStorage.getItem(KEY))||S}catch(e){}
+let S={xp:0,done:{}};try{S=JSON.parse(localStorage.getItem(KEY))||S}catch(e){}window.katReloadEv=()=>{try{S=JSON.parse(localStorage.getItem(KEY))||S}catch(e){}};
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+window.katReload=()=>{try{S=JSON.parse(localStorage.getItem(KEY))||S}catch(e){}};
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw'}).format(new Date());
 const open=i=>{const t=today();if(t>(S.seen||'')){S.seen=t;save()}return t===DAYS[i]&&t===S.seen};
 const mix=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
@@ -1084,8 +1087,10 @@ up='M52 40Q44 24 46 4M47 24Q36 22 30 8M46 15L56 6',H=[up,'M52 40Q30 30 24 8Q22 2
 EYE=['#ffb300','#2ecc71','#29b6f6','#e040fb','#ff5252'],
 ACC=['','<path d="M50 30L46 10L60 20L70 4L80 20L94 10L90 30Z" fill="#ffd54a" stroke="#7a4a08" stroke-width="2.5"/>','<ellipse cx="70" cy="8" rx="30" ry="7" fill="none" stroke="#fff3a0" stroke-width="4"/>','<circle cx="70" cy="112" r="11" fill="#e8fbff" stroke="#29b6f6" stroke-width="3"/>','<g fill="#ff8ab5" stroke="#8a1c4a" stroke-width="1.5"><circle cx="100" cy="30" r="7"/><circle cx="111" cy="37" r="7"/><circle cx="100" cy="44" r="7"/><circle cx="93" cy="37" r="7"/></g><circle cx="101" cy="37" r="5" fill="#ffd54a"/>','<path d="M70 30Q54 18 66 2Q66 14 76 14Q74 8 80 2Q92 20 70 30Z" fill="#ff6a1f" stroke="#ffd54a" stroke-width="2"/>','<g fill="#fff"><path d="M14 20l3 8 8 3-8 3-3 8-3-8-8-3 8-3ZM124 12l2 6 6 2-6 2-2 6-2-6-6-2 6-2Z"/></g>'];
 const mane=MN[(n*7+2)%MN.length];
-const sh=n<100?n%10:10+n%4;if(sh){const k=(n*5)%B.length;return '<svg viewBox="-4 -6 148 134">'+SHAPES(B[k],'#fff3c8',mane[0],mane[1],EYE[(n*3+Math.floor(n/5))%EYE.length])[sh-1]+(sh===3&&ACC[(n+Math.floor(n/7))%ACC.length]||'')+'</svg>'}
-return '<svg viewBox="-4 -6 148 128">'+HEAD0(B[(n*5)%B.length],'#fff3c8',0).split(up).join(H[(n+Math.floor(n/6))%H.length]).split('#ff7a3d').join('§').split('#ffc857').join(mane[1]).split('§').join(mane[0]).split('#ffb300').join(EYE[(n*3+Math.floor(n/5))%EYE.length])+ACC[(n+Math.floor(n/7))%ACC.length]+'</svg>'};
+const bc=B[(n*5)%B.length],S4=['M70 92C128 96 132 138 84 136C40 134 30 112 10 130','M70 92C14 98 8 140 58 136C100 132 108 114 132 128','M70 92C70 122 134 108 124 134C114 154 60 120 22 140','M70 92C30 100 130 128 74 140C48 146 30 136 14 118'],tp=S4[n%4],tx=[10,132,22,14][n%4],ty=[130,128,140,118][n%4];
+const body='<path d="'+tp+'" fill="none" stroke="#2a0f2e" stroke-width="23" stroke-linecap="round"/><path d="'+tp+'" fill="none" stroke="'+bc+'" stroke-width="17" stroke-linecap="round"/><path d="'+tp+'" fill="none" stroke="#fff3c8" stroke-width="5" stroke-dasharray="3 7"/><path d="M'+tx+' '+ty+'l-13 -13l15 3l1 -14l9 18z" fill="'+mane[0]+'" stroke="#2a0f2e" stroke-width="2"/>';
+const wings=n%3===0?'<path d="M40 76Q4 40 -2 70Q10 70 10 86Q22 78 26 94Q38 86 50 96ZM100 76Q136 40 142 70Q130 70 130 86Q118 78 114 94Q102 86 90 96Z" fill="'+mane[1]+'" stroke="#2a0f2e" stroke-width="2.5"/>':'';
+return '<svg viewBox="-6 -6 152 156">'+wings+body+HEAD0(bc,'#fff3c8',0).split(up).join(H[(n+Math.floor(n/6))%H.length]).split('#ff7a3d').join('§').split('#ffc857').join(mane[1]).split('§').join(mane[0]).split('#ffb300').join(EYE[(n*3+Math.floor(n/5))%EYE.length])+ACC[(n+Math.floor(n/7))%ACC.length]+'</svg>'};
 const KV=['Mieszane','Klasyczne','Full Art','Zwój','Neon'],kvs=()=>{try{return Number(localStorage.getItem('kat_kstyle'))%5||0}catch(e){return 0}},kv=own=>kvs()?kvs()-1:own;
 const html=([n,r,f],extra)=>'<div data-v="'+((n+r+f)%4)+'" class="kc v'+kv((n+r+f)%4)+' f'+f+'" style="--fin:'+F[f][2]+';background:'+F[f][2]+';border-color:'+R[r][2]+';--rc:'+R[r][2]+'"><b>'+R[r][0]+'</b><s>'+'★'.repeat(Math.min(5,1+Math.floor(r/2)))+'</s><span class="art">'+dragon(n)+'</span><div class="nm">Smok '+N[n]+'</div><small>'+F[f][0]+(extra||'')+'</small></div>';
 const css=document.createElement('style');css.textContent=`#kb{position:fixed;right:12px;bottom:148px;z-index:9998;padding:12px 16px;border-radius:99px;border:2px solid #c77dff;background:#2a1650;color:#fff;font-weight:800}#kk{position:fixed;inset:0;z-index:99999;overflow:auto;background:#0f0b1f;color:#fff;padding:calc(16px + env(safe-area-inset-top)) 14px 60px;font:16px system-ui;text-align:center}#kk button{margin:5px;padding:13px 18px;border-radius:99px;border:1px solid #fff5;background:#2a2150;color:#fff;font-weight:800;font-size:16px}#kk button:disabled{opacity:.4}#kk .g{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;max-width:760px;margin:12px auto}.kc{position:relative;overflow:hidden;border:4px solid;border-radius:18px;padding:8px;text-shadow:0 1px 3px #000;animation:flip .6s}.kc b{font-size:22px}.kc svg{width:100%}.kc.f3{box-shadow:0 0 18px #2de2e6,inset 0 0 18px #ff2bd6}.kc.f4::after,.kc.f5::after,.kc.f7::after,.kc.f8::after,.kc.f9::after{content:'';position:absolute;inset:0;background:linear-gradient(115deg,transparent 35%,#fff7 50%,transparent 65%);animation:shine 2.4s infinite;pointer-events:none}@keyframes shine{from{transform:translateX(-120%)}to{transform:translateX(120%)}}@keyframes flip{from{transform:rotateY(90deg) scale(.8)}}`;document.head.append(css);
@@ -1306,15 +1311,14 @@ if(typeof addXp==='function'){const o=addXp;addXp=function(n){const r=o(n);if(en
 <script>(()=>{const get=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 const ov=html=>{document.querySelector('.ov')?.remove();const v=document.createElement('div');v.className='ov';v.innerHTML='<div>'+html+'</div>';document.body.append(v);return v};
 /* ===== seria ===== */
-const L=[[0,'Iskierka','#ff9d2e','#ffe08a',''],[3,'Płomyk','#ff6a1f','#ffd34d',''],[7,'Ognisko','#ff3b3b','#ffb02e',''],[14,'Różowy ogień','#ff3fa4','#ffc1e3',''],[30,'Błękitny płomień','#1fa2ff','#c4f1ff','✨'],[50,'Szmaragdowy ogień','#10c97a','#d3ffb0','🍃'],[100,'Fioletowy feniks','#9b3bff','#f3c4ff','👑'],[200,'Czarny smoczy ogień','#3a2a55','#ff4d6d','🐉'],[365,'Złoty wieczny ogień','#ffb300','#fffbe0','🏆']];
+const L=[[0,'Czekolada','#8d5524','#e0a96d',''],[3,'Brąz','#c46a2b','#ffc38a',''],[7,'Srebro','#8fa3bd','#f1f6ff',''],[14,'Złoto','#e8a500','#fff09a',''],[30,'Diament','#1fb6ff','#d2f6ff',''],[60,'Master','#ff7a1a','#ffe08a',''],[100,'Grand Master','#9b3bff','#f3c4ff',''],[150,'Pro','#e0246a','#ffc1da',''],[220,'Elite','#d6c400','#fffbb0',''],[300,'Mityczny','#d1122f','#ff9a8a',''],[365,'Nieśmiertelny','#3b3bd8','#c9c4ff',''],[500,'Katorżnik','#3a2a55','#ff4d6d','']];
 const now=()=>Number(state.streak)||0,lvl=n=>L.filter(x=>n>=x[0]).pop();
 const flame=([,,a,b,e])=>`<svg class="fl" viewBox="0 0 100 120"><path d="M52 4C60 30 92 44 90 78C89 102 72 116 50 116C26 116 10 100 10 76C10 58 22 46 26 32C32 44 36 48 42 50C38 32 42 16 52 4Z" fill="${a}"/><path d="M52 50C58 68 74 74 72 92C71 106 62 112 50 112C36 112 28 102 28 90C28 78 36 74 38 66C42 72 44 74 48 74C46 66 48 58 52 50Z" fill="${b}"/></svg>`;
 window.katFlame={L,flame,ov};
 function streak(up){const n=now(),l=lvl(n),next=L.find(x=>x[0]>n),fresh=up&&l[0]===n&&n>0;
-const v=ov(`<div style="--a:${l[2]}">${fresh?'<h2>🎉 Nowy wygląd płomienia!</h2>':''}${flame(l)}<div class="big">${n}</div><h2>dni serii · ${l[1]}</h2><p>${next?'Do „'+next[1]+'” brakuje '+(next[0]-n)+' dni':'Masz najwyższy płomień!'}</p><button class="go">DALEJ</button>${up?'':L.map(x=>`<div class="st" style="--a:${x[2]}"><span>${n>=x[0]?'🔥':'🔒'} ${x[1]}</span><span>${x[0]} dni</span></div>`).join('')}</div>`);
+const v=ov(`<div style="--a:${l[2]}">${up?'<h2>Dzień zaliczony!</h2>':''}${fresh?'<h2>🎉 Nowy wygląd płomienia!</h2>':''}${flame(l)}<div class="big">${n}</div><h2>dni serii · ${l[1]}</h2><p>${next?'Do „'+next[1]+'” brakuje '+(next[0]-n)+' dni':'Masz najwyższy płomień!'}</p><button class="go">DALEJ</button>${up?'':L.map(x=>`<div class="st" style="--a:${x[2]}"><span>${n>=x[0]?'🔥':'🔒'} ${x[1]}</span><span>${x[0]} dni</span></div>`).join('')}</div>`);
 v.querySelector('button').onclick=()=>v.remove();try{up&&navigator.vibrate&&navigator.vibrate([50,40,90])}catch(e){}}
-let seen=get('kat_streak_seen',null);
-setInterval(()=>{const n=now();if(seen===null||n<seen){seen=n;set('kat_streak_seen',n)}else if(n>seen){seen=n;set('kat_streak_seen',n);streak(true)}
+setInterval(()=>{const day=todayStr();if(state.lastDay===day&&get('kat_day_shown','')!==day&&!sess&&!EP&&!document.querySelector('.ov')){set('kat_day_shown',day);streak(true)}
 const t=document.getElementById('titles');if(t&&!document.getElementById('sbtn')){const b=document.createElement('button');b.id='sbtn';b.type='button';b.textContent='🔥 Moja seria i płomienie';b.onclick=()=>streak(false);t.after(b)}},1000);
 /* ===== event Nowy Rok 2027 ===== */
 const KEY='katorga_ny2027',from=new Date(2026,11,31),to=new Date(2027,0,8);
@@ -1460,4 +1464,21 @@ if(!b){b=document.createElement('button');b.id='rvd';b.type='button';b.onclick=(
 const k=n+'|'+en;if(b.dataset.k===k)return;b.dataset.k=k;b.disabled=!n;const c=Math.min(n,15);
 b.innerHTML=n?`🧠 ${en?'Review today':'Powtórka na dziś'}<small>${c} ${en?'words':'słówek do powtórzenia'}</small>`:`✅ ${en?'Nothing to review today':'Na dziś nie ma powtórek'}<small>${en?'Finish a lesson to add words':'Zrób lekcję, żeby dodać słówka'}</small>`};
 new MutationObserver(()=>{clearTimeout(T);T=setTimeout(paint,80)}).observe(document.body,{childList:true,subtree:true});paint()})();</script>
+<style>.pill .fl.mi{display:inline-block;width:18px;height:22px;margin:0;vertical-align:-5px;filter:drop-shadow(0 0 5px var(--a,#ff9d2e))}</style>
+<script>if(window.katFlame)hdr();</script>
+<script>(()=>{if(typeof snapState!=='function'||typeof mergeState!=='function')return;
+const DATA=['katorga_karty','katorga_speedrun_2026','katorga_ny2027','kat_frames','kat_best','kat_ny_seen'],SET=['kat_title','kat_card','kat_cdragon','kat_frame','kat_emote','kat_kstyle','kat_qc','kat_quest','kat_boost','kat_day_shown'],ALL=[...DATA,...SET];
+const raw=k=>{try{return localStorage.getItem(k)}catch(e){return null}},put=localStorage.setItem.bind(localStorage),J=(v,d)=>{try{return JSON.parse(v)??d}catch(e){return d}};
+const stamps=()=>J(raw('kat_xts'),{});let merging=false,T;
+const proto=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){const old=this===localStorage?raw(k):null;proto.call(this,k,v);
+if(this!==localStorage||merging||!ALL.includes(k)||old===String(v))return;const s=stamps();s[k]=Date.now();put('kat_xts',JSON.stringify(s));clearTimeout(T);T=setTimeout(()=>{try{if(syncOn())cloudPush()}catch(e){}},1500)};
+const max=(a,b)=>Math.max(Number(a)||0,Number(b)||0),done=(a,b)=>({...(b.done||{}),...(a.done||{})});
+function join(k,l,r){const a=J(l,null),b=J(r,null);if(a===null)return r;if(b===null)return l;
+if(k==='katorga_karty'){const c={...a.c};for(const q in b.c||{})c[q]=max(c[q],b.c[q]);return JSON.stringify({...a,spent:max(a.spent,b.spent),earned:max(a.earned,b.earned),c})}
+if(k==='katorga_speedrun_2026'||k==='katorga_ny2027')return JSON.stringify({...b,...a,xp:max(a.xp,b.xp),flaw:a.flaw||b.flaw,done:done(a,b)});
+if(k==='kat_frames')return JSON.stringify([...new Set([...a,...b])]);return JSON.stringify(max(a,b))}
+const snap=snapState;snapState=function(){const o=snap.apply(this,arguments);const v={};ALL.forEach(k=>{const x=raw(k);if(x!==null)v[k]=x});o.x={v,t:stamps()};return o};
+const merge=mergeState;mergeState=function(r){const res=merge.apply(this,arguments);const x=r&&r.x;if(x&&x.v){merging=true;try{const s=stamps();ALL.forEach(k=>{const rv=x.v[k];if(typeof rv!=='string')return;const lv=raw(k),rt=(x.t||{})[k]||0;
+if(DATA.includes(k))put(k,join(k,lv,rv));else if(lv===null||rt>(s[k]||0)){put(k,rv);s[k]=rt}});put('kat_xts',JSON.stringify(s))}finally{merging=false}window.katReload&&window.katReload();window.katReloadEv&&window.katReloadEv();try{hdr()}catch(e){}}delete state.x;return res};
+try{if(syncOn())cloudPull()}catch(e){}})();</script>
 </body></html>
